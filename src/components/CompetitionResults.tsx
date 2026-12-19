@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { sfx } from '@/lib/sound';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,10 @@ import { ChampionStage, RunnersUp, type RunnerUpTeam } from '@/components/celebr
 import { MvpSpotlight } from '@/components/celebration/MvpSpotlight';
 import { planCelebration, prefersReducedMotion } from '@/components/celebration/plan';
 import '@/celebration.css';
+import { RecapPlayer } from '@/components/recap/RecapPlayer';
+import { cannedCaption } from '@/components/recap/captions';
+import { finalBattleScript } from '@/components/recap/finalBattle';
+import { Swords } from 'lucide-react';
 import type { Json } from '@/integrations/supabase/types';
 
 interface Team {
@@ -87,6 +91,9 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
   const [drumRolling, setDrumRolling] = useState(true);
   const [count, setCount] = useState(3);
   const [runId, setRunId] = useState(0);
+  // The final battle plays after the countdown and before the champion; once per visit.
+  const [battleDue, setBattleDue] = useState(false);
+  const [battleOpen, setBattleOpen] = useState(false);
   const mvpRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -99,7 +106,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
     const ticks = [setTimeout(() => { setCount(2); sfx('tickUrgent'); }, 1000), setTimeout(() => { setCount(1); sfx('tickUrgent'); }, 2000)];
     const drumrollTimer = setTimeout(() => {
       setDrumRolling(false);
-      setShowWinner(true);
+      setBattleDue(true);
     }, 3000);
 
     return () => { clearTimeout(drumrollTimer); ticks.forEach(clearTimeout); };
@@ -314,6 +321,19 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
     setMvpResult(mvp);
   };
 
+  const battleScript = useMemo(() => finalBattleScript(teams, 'Dawg Olympics'), [teams]);
+  useEffect(() => {
+    if (!battleDue || loading) return;
+    setBattleDue(false);
+    if (battleScript && !prefersReducedMotion()) setBattleOpen(true);
+    else setShowWinner(true);
+  }, [battleDue, loading, battleScript]);
+  const closeBattle = () => {
+    setBattleOpen(false);
+    setShowWinner(true);
+    setRunId(r => r + 1);
+  };
+
   const winningTeam = teams[0];
   const winners = (winningTeam?.participants ?? []).slice(0, 10);
   const runnerUps: RunnerUpTeam[] = teams.slice(1, 4).map(t => ({
@@ -379,6 +399,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
 
   return (
     <div className="min-h-screen page-bg px-4 py-10 sm:px-6">
+      {battleOpen && battleScript && <RecapPlayer script={battleScript} caption={cannedCaption(battleScript)} onClose={closeBattle} />}
       <div className="mx-auto max-w-5xl space-y-6">
         {/* Winner announcement: a countdown, then the champion on a solid slab */}
         <div className="py-6 sm:py-10">
@@ -438,6 +459,11 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
                 <Button variant="outline" size="lg" onClick={replay}>
                   <RotateCcw className="h-4 w-4" aria-hidden /> Replay celebration
                 </Button>
+                {battleScript && (
+                  <Button variant="outline" size="lg" onClick={() => setBattleOpen(true)}>
+                    <Swords className="h-4 w-4" aria-hidden /> Watch the final battle
+                  </Button>
+                )}
               </div>
             </div>
           )}
