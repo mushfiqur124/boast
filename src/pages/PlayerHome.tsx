@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { ArrowRight, Crown, Film, Loader2, LogOut, Pencil, Play as PlayIcon, Trophy, WifiOff, Zap } from 'lucide-react';
+import { AnswerShape } from '@/components/trivia/AnswerShape';
+import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
 import type { Json, Tables } from '@/integrations/supabase/types';
 import { Button } from '@/components/ui/button';
@@ -26,7 +28,6 @@ import {
   formatLoginCode, isLoginCodeShaped, normalizeLoginCode, TooManyAttemptsError, usePlayerSession, type PlayerIdentity,
 } from '@/lib/playerSession';
 import { registerTeamColors, teamColor } from '@/components/avatar/traits';
-import { cn } from '@/lib/utils';
 import { FinalCard } from '@/components/player/FinalCard';
 import Play from './Play';
 
@@ -221,15 +222,14 @@ const PlayerHome = () => {
   if (compState === 'loading' || (urlLogin && loggingIn)) {
     return (
       <Centered>
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground motion-reduce:animate-none" />
       </Centered>
     );
   }
   if (compState === 'missing' || compState === 'error' || !competition) {
     return (
       <Centered>
-        <p className="eyebrow">{compState === 'error' ? 'Offline' : 'Not found'}</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">
+        <h1 className="text-3xl font-extrabold tracking-tight">
           {compState === 'error' ? "Can't reach the scoreboard" : `No competition with code ${code}`}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -244,8 +244,8 @@ const PlayerHome = () => {
       <>
         <ThemeApplier theme={theme} />
         <Centered>
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          {player.offline && <p className="mt-3 text-sm text-muted-foreground">Can't reach the server. Retrying...</p>}
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground motion-reduce:animate-none" />
+          {player.offline && <p className="mt-3 text-sm text-muted-foreground">Can't reach the server. Retrying…</p>}
         </Centered>
       </>
     );
@@ -281,6 +281,13 @@ const PlayerHome = () => {
 
 // ---------- Login ----------
 
+const SHAPE_FILL = {
+  red: 'fill-[hsl(var(--k-red))]',
+  blue: 'fill-[hsl(var(--k-blue))]',
+  yellow: 'fill-[hsl(var(--k-yellow))]',
+  green: 'fill-[hsl(var(--k-green))]',
+} as const;
+
 function LoginScreen({
   competition, busy, error, notice, onSubmit,
 }: {
@@ -313,13 +320,20 @@ function LoginScreen({
     <div className="min-h-[100dvh] page-bg">
       <ThemeBackdrop />
       <div className="mx-auto flex min-h-[100dvh] w-full max-w-sm flex-col justify-center px-5 py-10">
-        <p className="eyebrow">{competition.name}</p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight">Prove it's you</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <div className="mb-4 flex gap-2" aria-hidden>
+          {(['red', 'blue', 'yellow', 'green'] as const).map((tone, i) => (
+            <AnswerShape key={tone} index={i} className={cn('h-8 w-8', SHAPE_FILL[tone])} />
+          ))}
+        </div>
+        <h1 className="text-4xl font-extrabold tracking-tight">Prove it's you</h1>
+        <p className="mt-3">
+          <span className="chip">{competition.name}</span>
+        </p>
+        <p className="mt-3 text-sm text-muted-foreground">
           Enter the code the host gave you. You only do this once on this phone.
         </p>
         {notice && !error && (
-          <p role="status" data-testid="login-notice" className="surface mt-4 border-l-4 border-l-primary p-3 text-sm font-medium">
+          <p role="status" data-testid="login-notice" className="mt-4 rounded-xl bg-primary p-3 text-sm font-semibold text-primary-foreground shadow-[0_4px_0_hsl(var(--edge-ink)/0.35)]">
             {notice}
           </p>
         )}
@@ -330,7 +344,7 @@ function LoginScreen({
             submit();
           }}
         >
-          <label htmlFor="player-code" className="eyebrow block">Your code</label>
+          <label htmlFor="player-code" className="label block">Your code</label>
           <Input
             id="player-code"
             data-testid="player-code-input"
@@ -352,8 +366,8 @@ function LoginScreen({
               {error}
             </p>
           )}
-          <Button type="submit" className="h-12 w-full text-base" disabled={!ready || busy} data-testid="player-login-submit">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+          <Button type="submit" className="h-14 w-full text-lg font-extrabold" disabled={!ready || busy} data-testid="player-login-submit">
+            {busy ? <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" /> : <ArrowRight className="h-5 w-5" />}
             Sign in
           </Button>
         </form>
@@ -586,7 +600,6 @@ function SignedInHome({
   const ended = competition.status === 'ended';
   const completedCount = board?.activities.filter(a => a.completed).length ?? 0;
   const totalCount = board?.activities.length ?? 0;
-  const topScore = Math.max(1, ...sortedTeams.map(t => t.total_score));
 
   return (
     <div className="min-h-[100dvh] page-bg" data-testid="player-home">
@@ -597,7 +610,7 @@ function SignedInHome({
         <div className="mx-auto flex w-full max-w-md items-center gap-3 px-4 py-3">
           <PlayerAvatarSlot name={identity.name} teamId={identity.teamId} avatar={avatar} size={36} color={board ? colourOf(me?.team_id ?? identity.teamId) : undefined} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold tracking-tight" data-testid="player-name">{identity.name}</p>
+            <p className="truncate text-base font-extrabold tracking-tight" data-testid="player-name">{identity.name}</p>
             <p className="truncate text-xs text-muted-foreground">{competition.name}</p>
           </div>
           {offline && <WifiOff className="h-4 w-4 text-muted-foreground" aria-label="Offline" />}
@@ -613,12 +626,13 @@ function SignedInHome({
             type="button"
             data-testid="trivia-live-banner"
             onClick={() => setView('trivia')}
-            className="flex w-full items-center gap-3 rounded-xl bg-[#ffa602] px-4 py-3 text-left text-[#1d0a45] shadow-[0_4px_0_#a36b00] transition-transform active:translate-y-[3px] active:shadow-[0_1px_0_#a36b00]"
+            data-tone="yellow"
+            className="answer-btn w-full"
           >
-            <Zap className="h-5 w-5 shrink-0" />
+            <Zap className="h-6 w-6 shrink-0" />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-extrabold">Trivia is live</span>
-              <span className="block text-xs font-semibold">Tap to jump back in</span>
+              <span className="block truncate text-lg font-extrabold leading-tight">Trivia is live</span>
+              <span className="block truncate text-sm font-semibold">Tap to jump back in</span>
             </span>
             <ArrowRight className="h-5 w-5 shrink-0" />
           </button>
@@ -626,7 +640,7 @@ function SignedInHome({
 
         {!board ? (
           <div className="flex justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground motion-reduce:animate-none" />
           </div>
         ) : (
           <>
@@ -649,29 +663,30 @@ function SignedInHome({
                       type="button"
                       onClick={() => setEditingAvatar(true)}
                       aria-label="Edit avatar"
-                      className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-foreground"
+                      className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_2px_0_hsl(var(--edge-ink)/0.35)]"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="eyebrow">Your card</p>
-                  <h1 className="truncate text-2xl font-semibold tracking-tight">{identity.name}</h1>
-                  <p className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: colourOf(myTeam?.id) }} />
-                    {myTeam?.name ?? identity.teamName}
-                    {myTeam && myTeam.captain === identity.name && <Crown className="h-3.5 w-3.5 text-gold" aria-label="Captain" />}
+                  <h1 className="truncate text-3xl font-extrabold tracking-tight">{identity.name}</h1>
+                  <p className="mt-1.5">
+                    <span className="chip max-w-full">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colourOf(myTeam?.id) }} />
+                      <span className="truncate">{myTeam?.name ?? identity.teamName}</span>
+                      {myTeam && myTeam.captain === identity.name && <Crown className="h-3.5 w-3.5 shrink-0 text-gold" aria-label="Captain" />}
+                    </span>
                   </p>
                 </div>
               </div>
-              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                <Stat label="Team pts" value={myTeam?.total_score ?? 0} />
-                <Stat label="Wins" value={myStat?.wins ?? 0} />
-                <Stat label="Podiums" value={myStat?.podiums ?? 0} />
+              <div className="mt-4 grid grid-cols-3 gap-2.5">
+                <StatTile label="Team pts" value={myTeam?.total_score ?? 0} tone="blue" />
+                <StatTile label="Wins" value={myStat?.wins ?? 0} tone="red" />
+                <StatTile label="Podiums" value={myStat?.podiums ?? 0} tone="green" />
               </div>
               {myTeam && sortedTeams.length > 1 && (
-                <p className="mt-3 text-sm text-muted-foreground" data-testid="team-position">
+                <p className="mt-4 text-base font-semibold" data-testid="team-position">
                   {gap === 0
                     ? myTeamRank === 1
                       ? ended ? 'Dead level at the finish.' : "Dead level at the top. Nobody's safe."
@@ -692,42 +707,39 @@ function SignedInHome({
               )}
             </section>
 
-            {/* Team totals */}
-            <section className="surface p-4" data-testid="team-totals">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="eyebrow">{ended ? 'Final standings' : 'Live standings'}</p>
-                  <h2 className="mt-1 text-lg font-semibold tracking-tight">Team totals</h2>
-                </div>
-                <span className="tabular text-xs text-muted-foreground">
+            {/* Team totals: scoreboard bars straight on the page, the leader in the loud colour */}
+            <section className="space-y-3" data-testid="team-totals">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="section-title">{ended ? 'Final standings' : 'Team totals'}</h2>
+                <span className="chip tabular">
                   {completedCount}/{totalCount} done
                 </span>
               </div>
               {sortedTeams.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">No teams yet.</p>
               ) : (
-                <ol className="mt-3 space-y-3">
+                <ol className="space-y-2.5">
                   {sortedTeams.map((team, i) => {
                     const rank = 1 + sortedTeams.filter(t => t.total_score > team.total_score).length;
                     const mine = team.id === myTeam?.id;
+                    const leading = rank === 1 && i === 0 && team.total_score > 0;
                     return (
-                      <li key={team.id} data-testid="team-total-row">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="tabular w-5 shrink-0 font-mono text-xs text-muted-foreground">{rank}</span>
-                            <span className={cn('truncate font-semibold tracking-tight', mine && 'underline decoration-2 underline-offset-4')}>
-                              {team.name}
-                            </span>
-                            {rank === 1 && i === 0 && team.total_score > 0 && <Trophy className="h-4 w-4 shrink-0 text-gold" aria-label="Leading" />}
-                          </span>
-                          <span className="tabular shrink-0 font-mono text-2xl font-semibold">{team.total_score}</span>
+                      <li key={team.id} className="score-row" data-leader={leading || undefined} data-testid="team-total-row">
+                        <span className="score-row-rank tabular">{rank}</span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="score-row-name">
+                            <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: colourOf(team.id) }} aria-hidden />
+                            <span className="min-w-0 truncate">{team.name}</span>
+                            {leading && <Crown className="score-row-crown" aria-label="Leading" />}
+                          </h3>
+                          {mine && (
+                            <p className="score-row-players">Your team</p>
+                          )}
                         </div>
-                        <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-secondary">
-                          <div
-                            className="h-full rounded-full transition-[width] duration-700"
-                            style={{ width: `${Math.max(2, (Math.max(team.total_score, 0) / topScore) * 100)}%`, backgroundColor: colourOf(team.id) }}
-                          />
-                        </div>
+                        <span className="score-row-score tabular">
+                          {team.total_score}
+                          <span className="score-row-unit">pts</span>
+                        </span>
                       </li>
                     );
                   })}
@@ -737,8 +749,7 @@ function SignedInHome({
 
             {/* Recent results */}
             <section className="surface p-4" data-testid="recent-results">
-              <p className="eyebrow">Recent results</p>
-              <h2 className="mt-1 text-lg font-semibold tracking-tight">What just happened</h2>
+              <h2 className="section-title">What just happened</h2>
               {results.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">Nothing's been played yet. Enjoy the peace.</p>
               ) : (
@@ -749,9 +760,10 @@ function SignedInHome({
                       <li key={r.activity.id} className="py-3 first:pt-0 last:pb-0">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="truncate font-medium">{r.activity.name}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {formatLabel(r.activity.format)} · {formatDistanceToNowStrict(new Date(r.at), { addSuffix: true })}
+                            <p className="truncate text-base font-bold">{r.activity.name}</p>
+                            <p className="mt-1 flex flex-wrap gap-1.5">
+                              <span className="chip">{formatLabel(r.activity.format)}</span>
+                              <span className="text-xs font-medium text-muted-foreground">{formatDistanceToNowStrict(new Date(r.at), { addSuffix: true })}</span>
                             </p>
                           </div>
                           {recap && (
@@ -762,7 +774,7 @@ function SignedInHome({
                         </div>
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
                           {r.activity.winner && (
-                            <span className="mr-1 flex items-center gap-1 text-sm font-semibold">
+                            <span className="mr-1 flex items-center gap-1 text-sm font-bold">
                               <Trophy className="h-3.5 w-3.5 text-gold" /> {r.activity.winner}
                             </span>
                           )}
@@ -770,8 +782,8 @@ function SignedInHome({
                             .slice()
                             .sort((a, b) => b.points - a.points)
                             .map(tp => (
-                              <span key={tp.teamId} className="tabular inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 font-mono text-xs">
-                                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: colourOf(tp.teamId) }} />
+                              <span key={tp.teamId} className="chip tabular">
+                                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: colourOf(tp.teamId) }} />
                                 {board.teams.find(t => t.id === tp.teamId)?.name ?? 'Team'} {tp.points > 0 ? '+' : ''}{tp.points}
                               </span>
                             ))}
@@ -788,28 +800,38 @@ function SignedInHome({
               )}
             </section>
 
-            {/* Player standings */}
-            <section className="surface p-4" data-testid="player-standings">
-              <p className="eyebrow">Players</p>
-              <h2 className="mt-1 text-lg font-semibold tracking-tight">Who's carrying</h2>
+            {/* Player standings: the same scoreboard bars, wins as the big number */}
+            <section className="space-y-3" data-testid="player-standings">
+              <h2 className="section-title">Who's carrying</h2>
               {stats.every(s => s.played === 0) ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">No individual events finished yet.</p>
               ) : (
-                <ol className="mt-3 space-y-1">
+                <ol className="space-y-2.5">
                   {stats.map(s => {
                     const place = 1 + stats.filter(o => o.wins > s.wins || (o.wins === s.wins && o.podiums > s.podiums)).length;
                     const mine = s.participant.id === identity.participantId;
                     return (
                       <li
                         key={s.participant.id}
-                        className={cn('flex items-center gap-3 rounded-lg px-2 py-1.5', mine && 'bg-secondary')}
+                        className="score-row !gap-3 !px-4"
+                        data-leader={(place === 1 && s.wins > 0) || undefined}
                         data-testid={mine ? 'my-standing' : undefined}
                       >
-                        <span className="tabular w-5 shrink-0 font-mono text-xs text-muted-foreground">{place}</span>
-                        <PlayerAvatarSlot name={s.participant.name} teamId={s.participant.team_id} avatar={s.participant.avatar} size={28} color={colourOf(s.participant.team_id)} />
-                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{s.participant.name}</span>
-                        <span className="tabular shrink-0 font-mono text-xs text-muted-foreground">
-                          <span className="font-semibold text-foreground">{s.wins}</span>W · {s.podiums}P · {s.played} played
+                        <span className="score-row-rank tabular !w-6 !text-2xl">{place}</span>
+                        <PlayerAvatarSlot name={s.participant.name} teamId={s.participant.team_id} avatar={s.participant.avatar} size={36} color={colourOf(s.participant.team_id)} />
+                        <div className="min-w-0 flex-1">
+                          <p className="score-row-name !text-lg">
+                            <span className="min-w-0 truncate">{s.participant.name}</span>
+                          </p>
+                          <p className="score-row-players flex flex-wrap gap-x-3">
+                            {mine && <span className="font-extrabold">You</span>}
+                            <span className="tabular">{s.podiums} {s.podiums === 1 ? 'podium' : 'podiums'}</span>
+                            <span className="tabular">{s.played} played</span>
+                          </p>
+                        </div>
+                        <span className="score-row-score tabular">
+                          {s.wins}
+                          <span className="score-row-unit">{s.wins === 1 ? 'win' : 'wins'}</span>
                         </span>
                       </li>
                     );
@@ -820,8 +842,7 @@ function SignedInHome({
 
             {/* Recaps. Rows open in the recap player slot; new ones pop up on their own. */}
             <section className="surface p-4" data-testid="recaps">
-              <p className="eyebrow">Recaps</p>
-              <h2 className="mt-1 text-lg font-semibold tracking-tight">Replays</h2>
+              <h2 className="section-title">Replays</h2>
               {recaps.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">Recaps show up here after each event.</p>
               ) : (
@@ -843,15 +864,15 @@ function SignedInHome({
                             size={36}
                           />
                         ) : (
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                             <Film className="h-4 w-4" />
                           </span>
                         )}
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium">{activityName(r.activity_id) ?? 'Recap'}</span>
+                          <span className="block truncate text-base font-bold">{activityName(r.activity_id) ?? 'Recap'}</span>
                           <span className="block truncate text-xs text-muted-foreground">{r.caption ?? formatDistanceToNowStrict(new Date(r.created_at), { addSuffix: true })}</span>
                         </span>
-                        <PlayIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <PlayIcon className="h-5 w-5 shrink-0 text-primary" />
                       </button>
                     </li>
                   ))}
@@ -896,11 +917,11 @@ function SignedInHome({
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function StatTile({ label, value, tone }: { label: string; value: number; tone: 'red' | 'blue' | 'yellow' | 'green' }) {
   return (
-    <div className="rounded-lg bg-secondary px-2 py-2.5">
-      <p className="tabular font-mono text-xl font-semibold">{value}</p>
-      <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+    <div className="stat-tile" data-tone={tone}>
+      <span className="stat-tile-value tabular">{value}</span>
+      <span className="stat-tile-label">{label}</span>
     </div>
   );
 }

@@ -112,8 +112,7 @@ export default function PlayerLogins({ competitionId }: { competitionId: string 
     <section className="space-y-4" data-testid="player-logins">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="eyebrow">Players</p>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight">Player logins</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight">Player logins</h2>
           <p className="mt-1 max-w-xl text-sm text-muted-foreground">
             Everyone gets their own code. They scan their QR (or open the player site and type the code) once, and their
             phone stays signed in for live scores, their card and trivia. Resetting a code signs out whoever was using it.
@@ -125,7 +124,7 @@ export default function PlayerLogins({ competitionId }: { competitionId: string 
             {showCodes ? 'Hide codes' : 'Show codes'}
           </Button>
           <Button type="button" variant="ghost" size="icon" onClick={load} aria-label="Refresh" disabled={refreshing}>
-            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin motion-reduce:animate-none')} />
           </Button>
         </div>
       </div>
@@ -133,12 +132,12 @@ export default function PlayerLogins({ competitionId }: { competitionId: string 
       {siteUrl && (
         <div className="surface flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            <p className="eyebrow">Player site</p>
-            <p className="truncate font-mono text-sm">{siteUrl}</p>
+            <p className="label">Player site</p>
+            <p className="truncate font-mono text-sm font-semibold">{siteUrl}</p>
           </div>
           <div className="flex items-center gap-3">
             {rows && rows.length > 0 && (
-              <span className="tabular text-xs text-muted-foreground">
+              <span className="chip tabular">
                 {signedIn} of {rows.length} signed in
               </span>
             )}
@@ -156,7 +155,7 @@ export default function PlayerLogins({ competitionId }: { competitionId: string 
         </div>
       ) : !rows ? (
         <div className="surface flex items-center justify-center py-10">
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground motion-reduce:animate-none" />
         </div>
       ) : rows.length === 0 ? (
         <div className="surface px-4 py-8 text-center text-sm text-muted-foreground">Add players in the Draft tab and their codes show up here.</div>
@@ -164,15 +163,15 @@ export default function PlayerLogins({ competitionId }: { competitionId: string 
         <div className="grid gap-4 md:grid-cols-2">
           {teams.map(team => (
             <div key={team.id} className="surface overflow-hidden">
-              <div className="border-b border-border px-4 py-2.5">
-                <p className="truncate text-sm font-semibold tracking-tight">{team.name}</p>
+              <div className="border-b border-border px-4 py-3">
+                <h3 className="truncate text-base font-extrabold tracking-tight">{team.name}</h3>
               </div>
               <ul className="divide-y divide-border">
                 {team.players.map(({ row, index }) => (
                   <li key={row.participant_id} className="flex items-center gap-3 px-4 py-2.5" data-testid="player-login-row">
                     <PlayerAvatarSlot name={row.name} teamId={row.team_id} avatar={avatars.get(row.participant_id) ?? null} size={32} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{row.name}</p>
+                      <p className="truncate text-sm font-bold">{row.name}</p>
                       <p className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
                         <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', row.sessions > 0 ? 'bg-success' : 'bg-muted-foreground')} />
                         {row.sessions > 0 ? `Signed in${row.sessions > 1 ? ` (${row.sessions})` : ''}` : 'Not yet'}
@@ -180,7 +179,7 @@ export default function PlayerLogins({ competitionId }: { competitionId: string 
                     </div>
                     <span
                       data-testid="player-code"
-                      className={cn('tabular shrink-0 font-mono text-sm font-semibold tracking-wider', !showCodes && 'text-muted-foreground')}
+                      className={cn('tabular shrink-0 font-mono text-base font-bold', !showCodes && 'text-muted-foreground')}
                     >
                       {showCodes ? formatLoginCode(row.code) : '•••-•••'}
                     </span>
@@ -229,7 +228,7 @@ export default function PlayerLogins({ competitionId }: { competitionId: string 
               </DialogHeader>
               <div className="flex flex-col items-center gap-4">
                 <QrCode value={playerLoginUrl(competitionCode, qrRow.code)} size={240} label={`Login QR for ${qrRow.name}`} className="border border-border" />
-                <p data-testid="qr-code-text" className="tabular font-mono text-3xl font-bold tracking-[0.2em]">{formatLoginCode(qrRow.code)}</p>
+                <p data-testid="qr-code-text" className="tabular font-mono text-4xl font-extrabold">{formatLoginCode(qrRow.code)}</p>
                 <p className="text-center text-xs text-muted-foreground">
                   Scan with the phone camera, or open <span className="font-mono text-foreground">{siteUrl.replace(/^https?:\/\//, '')}</span> and enter the code.
                 </p>
@@ -267,7 +266,7 @@ export default function PlayerLogins({ competitionId }: { competitionId: string 
               }}
               disabled={resetBusy}
             >
-              {resetBusy && <Loader2 className="h-4 w-4 animate-spin" />} Reset code
+              {resetBusy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />} Reset code
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

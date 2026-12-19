@@ -1,12 +1,27 @@
 // The card shown at the end of a recap: who won, the numbers, and KD's caption.
+// It sits on the scene art, so it keeps the same white comic panel in both themes.
+import type { CSSProperties } from 'react';
+import { Crown } from 'lucide-react';
 import { Avatar } from '@/components/avatar/Avatar';
-import { INK } from './art';
+import { KdMark } from '@/components/KdMark';
+import { cn } from '@/lib/utils';
 import type { RecapResultLine, RecapScript } from './types';
 
-const TONE: Record<RecapResultLine['tone'], { bg: string; fg: string }> = {
-  win: { bg: '#26890c', fg: '#ffffff' },
-  lose: { bg: '#e21b3c', fg: '#ffffff' },
-  mid: { bg: '#ecebf0', fg: INK },
+const INK = 'hsl(var(--surface-ink))';
+
+/** Record pill colours: green for the winners, red for the losers, a quiet lavender between. */
+const TONE: Record<RecapResultLine['tone'], CSSProperties> = {
+  win: { background: 'hsl(var(--k-green))', color: 'hsl(var(--paper))' },
+  lose: { background: 'hsl(var(--k-red))', color: 'hsl(var(--paper))' },
+  mid: { background: 'hsl(var(--edge-soft))', color: INK },
+};
+
+/** A chunky comic button: ink outline, hard drop edge, pressed down on tap. */
+const recapButton =
+  'inline-flex h-12 items-center justify-center rounded-xl border-[3px] border-[hsl(var(--surface-ink))] px-4 text-base font-black shadow-[0_4px_0_hsl(var(--surface-ink))] transition-[transform,box-shadow] duration-75 active:translate-y-[3px] active:shadow-[0_1px_0_hsl(var(--surface-ink))] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[hsl(var(--ring))] focus-visible:ring-offset-2 motion-reduce:transition-none motion-reduce:active:translate-y-0';
+const recapButtonTone = {
+  primary: 'bg-[hsl(var(--surface-purple))] text-[hsl(var(--paper))]',
+  plain: 'bg-[hsl(var(--paper))] text-[hsl(var(--surface-ink))]',
 };
 
 interface ResultCardProps {
@@ -28,112 +43,101 @@ export function ResultCard({ script, caption, captionPending, onReplay, onClose,
   const dense = script.lines.length > 5;
   return (
     <div
-      className={animate ? 'rcp-card-in' : undefined}
-      style={{
-        position: 'relative',
-        width: '100%',
-        maxWidth: 460,
-        // Never taller than the space below the header: the body scrolls, the buttons stay put.
-        maxHeight: 'min(100%, 680px)',
-        display: 'flex',
-        flexDirection: 'column',
-        background: '#ffffff',
-        color: INK,
-        border: `3px solid ${INK}`,
-        borderRadius: 18,
-        boxShadow: `6px 7px 0 ${INK}`,
-        padding: '16px 0 14px',
-        fontFamily: 'Montserrat, Geist, system-ui, sans-serif',
-      }}
-    >
-      <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', padding: '2px 18px 0' }}>
-      <p style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#6b6778' }}>{script.activityName}</p>
-      <h2 style={{ marginTop: 2, fontSize: 'clamp(24px, 6.4vw, 34px)', lineHeight: 1.02, fontWeight: 900, letterSpacing: '-0.02em', textTransform: 'uppercase' }}>{headline}</h2>
-      {(script.scoreLine || script.margin) && (
-        <p style={{ marginTop: 4, fontSize: 15, fontWeight: 700, color: '#4a4658', fontVariantNumeric: 'tabular-nums' }}>
-          {script.scoreLine ? <span style={{ fontSize: 22, fontWeight: 900, color: INK, marginRight: 8 }}>{script.scoreLine}</span> : null}
-          {/* One number line: the score when there is one, else the margin (never both side by side). */}
-          {script.scoreLine ? null : script.margin}
-        </p>
+      className={cn(
+        'relative flex w-full max-w-[460px] flex-col rounded-[18px] border-[3px] border-[hsl(var(--surface-ink))] bg-[hsl(var(--paper))] pb-3.5 pt-4 text-[hsl(var(--surface-ink))] shadow-[0_8px_0_hsl(var(--surface-ink))]',
+        animate && 'rcp-card-in',
       )}
-
-      {/* KD first: on a phone a long results list must not push the caption below the fold. */}
-      <div style={{ marginTop: 10, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-        <span aria-hidden style={{ flex: 'none', width: 40, height: 40, borderRadius: 12, background: INK, color: '#ffd23f', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 15, letterSpacing: '0.02em' }}>KD</span>
-        <div style={{ position: 'relative', flex: 1, background: '#ffd23f', border: `2.5px solid ${INK}`, borderRadius: 14, padding: '9px 12px', boxShadow: `3px 3px 0 ${INK}` }}>
-          <p style={{ fontSize: 15, fontWeight: 800, lineHeight: 1.3 }} aria-live="polite">
-            <span className="sr-only">KD says: </span>
-            {caption}
-          </p>
-          {captionPending && <p style={{ marginTop: 4, fontSize: 11, fontWeight: 700, color: '#5b4a00' }}>KD is typing something worse...</p>}
+      // Never taller than the space below the header: the body scrolls, the buttons stay put.
+      style={{ maxHeight: 'min(100%, 680px)', fontFamily: 'Montserrat, Geist, system-ui, sans-serif' }}
+    >
+      <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain px-[18px] pt-0.5">
+        <h2 className="text-[clamp(28px,7.4vw,40px)] font-black leading-none tracking-tight">{headline}</h2>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {/* One number line: the score when there is one, else the margin (never both side by side). */}
+          {script.scoreLine ? (
+            <span className="tabular text-[28px] font-black leading-none">{script.scoreLine}</span>
+          ) : script.margin ? (
+            <span className="chip tabular" style={{ ...TONE.mid, fontSize: 14 }}>{script.margin}</span>
+          ) : null}
+          <span className="chip" style={{ ...TONE.mid, fontSize: 14 }}>{script.activityName}</span>
         </div>
-      </div>
 
-      {script.lines.length > 0 && (
-        <ol style={{ marginTop: 12, display: 'grid', gap: dense ? 4 : 6 }}>
-          {script.lines.slice(0, 8).map((l, i) => {
-            if (l.more) {
+        {/* KD first: on a phone a long results list must not push the caption below the fold. */}
+        <div className="mt-3 flex items-start gap-2.5">
+          <KdMark className="mt-1 h-10 w-10" />
+          <div className="chat-bubble flex-1 rounded-tl-md border-[2.5px] border-[hsl(var(--surface-ink))] bg-[hsl(var(--k-crown))] shadow-[0_3px_0_hsl(var(--surface-ink))]">
+            <p className="text-[15px] font-extrabold leading-snug" aria-live="polite">
+              <span className="sr-only">KD says: </span>
+              {caption}
+            </p>
+            {captionPending && <p className="mt-1 text-xs font-bold text-[hsl(var(--surface-ink-2))]">KD is typing something worse…</p>}
+          </div>
+        </div>
+
+        {script.lines.length > 0 && (
+          <ol className={cn('mt-3.5 grid', dense ? 'gap-2' : 'gap-2.5')}>
+            {script.lines.slice(0, 8).map((l, i) => {
+              if (l.more) {
+                return (
+                  <li key={`more-${i}`} className="py-0.5 text-center text-sm font-extrabold text-[hsl(var(--surface-ink-2))]">
+                    {l.label}
+                  </li>
+                );
+              }
+              const a = avatarFor(l.label);
+              const leader = l.tone === 'win';
               return (
-                <li key={`more-${i}`} style={{ textAlign: 'center', fontSize: 13, fontWeight: 800, color: '#6b6778', border: `2.5px dashed #b9b6c4`, borderRadius: 12, padding: '3px 10px' }}>
-                  {l.label}
+                <li
+                  key={`${l.label}-${i}`}
+                  className="score-row"
+                  data-leader={leader || undefined}
+                  style={{ gap: 10, padding: dense ? '4px 10px 4px 6px' : '7px 10px 7px 7px', border: `2px solid ${INK}`, boxShadow: `0 3px 0 ${INK}` }}
+                >
+                  <Avatar traits={a?.hasAvatar ? a.traits : null} name={l.label} color={l.color ?? a?.color} size={dense ? 30 : 38} decorative />
+                  <span className="min-w-0 flex-1">
+                    <span className="score-row-name" style={{ fontSize: dense ? 16 : 18 }}>
+                      <span className="truncate">{l.label}</span>
+                      {leader && <Crown className="score-row-crown" aria-label="Winner" />}
+                    </span>
+                    {l.sub && <span className="score-row-players block truncate" style={{ fontSize: 13 }}>{l.sub}</span>}
+                  </span>
+                  <span className="chip tabular shrink-0 whitespace-nowrap" style={{ ...TONE[l.tone], fontSize: 15, fontWeight: 900, padding: '4px 11px' }}>
+                    {l.value}
+                  </span>
                 </li>
               );
-            }
-            const a = avatarFor(l.label);
-            const tone = TONE[l.tone];
-            return (
-              <li key={`${l.label}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 10, border: `2.5px solid ${INK}`, borderRadius: 12, padding: dense ? '3px 10px 3px 4px' : '6px 10px 6px 6px', background: l.tone === 'win' ? '#fff6d6' : '#ffffff' }}>
-                <Avatar traits={a?.hasAvatar ? a.traits : null} name={l.label} color={l.color ?? a?.color} size={dense ? 28 : 34} decorative />
-                <span style={{ minWidth: 0, flex: 1 }}>
-                  <span style={{ display: 'block', fontWeight: 800, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.label}</span>
-                  {l.sub && <span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#6b6778' }}>{l.sub}</span>}
-                </span>
-                <span style={{ fontWeight: 900, fontSize: 14, padding: '3px 9px', borderRadius: 999, background: tone.bg, color: tone.fg, border: `2px solid ${INK}`, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{l.value}</span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
+            })}
+          </ol>
+        )}
 
-      {script.teamLines.length > 0 && (
-        <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {script.teamLines.slice(0, 6).map((t, i) => (
-            <span key={`${t.label}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, border: `2.5px solid ${INK}`, background: t.tone === 'win' ? '#ffd23f' : '#ffffff', fontWeight: 800, fontSize: 13 }}>
-              <span aria-hidden style={{ width: 10, height: 10, borderRadius: 999, background: t.color ?? '#999', border: `2px solid ${INK}` }} />
-              {t.label}
-              <span style={{ fontWeight: 900, fontVariantNumeric: 'tabular-nums' }}>{t.value}</span>
-            </span>
-          ))}
-        </div>
-      )}
-
+        {script.teamLines.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {script.teamLines.slice(0, 6).map((t, i) => (
+              <span
+                key={`${t.label}-${i}`}
+                className="chip"
+                style={{ fontSize: 14, padding: '4px 11px', color: INK, background: t.tone === 'win' ? 'hsl(var(--k-crown))' : 'hsl(var(--edge-soft))' }}
+              >
+                {/* Team colour is data, not styling. */}
+                <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: t.color ?? 'hsl(var(--muted-foreground))', boxShadow: `0 0 0 2px ${INK}` }} />
+                {t.label}
+                <span className="tabular font-black">{t.value}</span>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div style={{ flex: 'none', marginTop: 14, display: 'flex', gap: 8, padding: '0 18px' }}>
+      <div className="mt-3.5 flex flex-none gap-2 px-[18px]">
         {onReplay && (
-          <button type="button" onClick={onReplay} style={btn(false)}>
+          <button type="button" onClick={onReplay} className={cn(recapButton, recapButtonTone.plain, 'flex-1')}>
             Replay
           </button>
         )}
-        <button type="button" onClick={onClose} style={btn(true)} autoFocus>
+        <button type="button" onClick={onClose} className={cn(recapButton, recapButtonTone.primary, 'flex-1')} autoFocus>
           Done
         </button>
       </div>
     </div>
   );
 }
-
-const btn = (primary: boolean): React.CSSProperties => ({
-  flex: 1,
-  height: 46,
-  borderRadius: 12,
-  border: `3px solid ${INK}`,
-  boxShadow: `3px 4px 0 ${INK}`,
-  background: primary ? '#7b3fe4' : '#ffffff',
-  color: primary ? '#ffffff' : INK,
-  fontWeight: 900,
-  fontSize: 15,
-  letterSpacing: '0.02em',
-  textTransform: 'uppercase',
-  cursor: 'pointer',
-});

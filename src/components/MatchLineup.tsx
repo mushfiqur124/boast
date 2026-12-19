@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ClipboardPaste, Crown, Pencil, Plus, RotateCcw, Swords, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ClipboardPaste, Crown, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -8,6 +8,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { Json } from '@/integrations/supabase/types';
 import { Avatar } from './avatar/Avatar';
+import { AnswerShape } from './trivia/AnswerShape';
 import {
   matchReady, newMatchId, parseLineupText, sideTeam, tallyLineup,
   type LineupMatch, type Stage,
@@ -25,6 +26,18 @@ interface Props {
 
 const STAGE_LABEL: Record<Stage, string> = { main: 'Matches', tiebreak: 'Tiebreak' };
 
+// Team colours follow the team’s order: the same four Kahoot fills everywhere.
+const TONES = ['red', 'blue', 'yellow', 'green'] as const;
+type Tone = typeof TONES[number];
+const SHAPE_INK: Record<Tone, string> = {
+  red: 'text-[hsl(var(--k-red))]',
+  blue: 'text-[hsl(var(--k-blue))]',
+  yellow: 'text-[hsl(var(--k-yellow))]',
+  green: 'text-[hsl(var(--k-green))]',
+};
+// A white tile with a drop edge, pressed down on tap.
+const TILE = 'border-2 border-border bg-card text-foreground shadow-[0_3px_0_hsl(var(--border))] transition-[transform,box-shadow,border-color] hover:border-primary/60 active:translate-y-[2px] active:shadow-none motion-reduce:transition-none motion-reduce:active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
+
 export default function MatchLineup({ matches, onChange, participants, teams }: Props) {
   const [editing, setEditing] = useState<LineupMatch | null>(null);
   const [pasting, setPasting] = useState(false);
@@ -32,6 +45,10 @@ export default function MatchLineup({ matches, onChange, participants, teams }: 
   const tally = useMemo(() => tallyLineup(matches, participants, teamIds), [matches, participants, teamIds.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const person = (id: string) => participants.find(p => p.id === id);
   const teamName = (id: string | null) => teams.find(t => t.id === id)?.name ?? '';
+  const toneOf = (side: string[], choices: string[] | undefined, fallback: number): Tone => {
+    const i = teamIds.indexOf(sideTeam(side, participants, choices) ?? '');
+    return TONES[(i < 0 ? fallback : i) % TONES.length];
+  };
 
   const update = (id: string, patch: Partial<LineupMatch>) =>
     onChange(matches.map(m => (m.id === id ? { ...m, ...patch } : m)));
@@ -74,10 +91,7 @@ export default function MatchLineup({ matches, onChange, participants, teams }: 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <div className="eyebrow flex items-center gap-1.5"><Swords className="h-3.5 w-3.5" />Head to head</div>
-          <h3 className="text-lg font-semibold tracking-tight">Lineup</h3>
-        </div>
+        <h3 className="section-title">Head-to-head lineup</h3>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => setPasting(true)}>
             <ClipboardPaste className="h-4 w-4" />Paste lineup
@@ -89,24 +103,29 @@ export default function MatchLineup({ matches, onChange, participants, teams }: 
       </div>
 
       {/* Team match count: one win per match, singles or doubles. */}
-      <div className="rounded-xl border border-border bg-card p-4" data-testid="lineup-scoreboard">
+      <div className="space-y-3" data-testid="lineup-scoreboard">
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-          {teams.slice(0, 2).map((t, i) => (
-            <div key={t.id} className={cn('min-w-0', i === 1 && 'order-3 text-right')}>
-              <div className="truncate text-sm font-semibold text-foreground">{t.name}</div>
-              <div className={cn('tabular font-mono text-3xl font-bold', tally.leaders.length === 1 && tally.leaders[0] === t.id ? 'text-primary' : 'text-foreground')}>
-                {tally.teamWins[t.id] ?? 0}
+          {teams.slice(0, 2).map((t, i) => {
+            const leads = tally.leaders.length === 1 && tally.leaders[0] === t.id;
+            return (
+              <div key={t.id} className={cn('stat-tile min-w-0', i === 1 && 'order-3 items-end text-right')} data-tone={TONES[i]}>
+                <span className="stat-tile-value tabular">{tally.teamWins[t.id] ?? 0}</span>
+                <span className="stat-tile-label flex min-w-0 items-center gap-1.5">
+                  {leads && <Crown className="h-4 w-4 shrink-0 fill-current" aria-label="Leading" />}
+                  <span className="truncate">{t.name}</span>
+                </span>
               </div>
-            </div>
-          ))}
-          <span className="order-2 font-mono text-xs font-semibold uppercase tracking-widest text-muted-foreground">wins</span>
+            );
+          })}
+          <span className="vs-badge order-2" aria-hidden>VS</span>
         </div>
         {tally.mainTied && tally.tiebreakCounts && (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Main {teams.slice(0, 2).map(t => tally.mainWins[t.id]).join('–')}, tiebreak {teams.slice(0, 2).map(t => tally.tiebreakWins[t.id]).join('–')}
-          </p>
+          <div className="flex flex-wrap gap-2">
+            <span className="chip tabular">Main {teams.slice(0, 2).map(t => tally.mainWins[t.id]).join('–')}</span>
+            <span className="chip tabular">Tiebreak {teams.slice(0, 2).map(t => tally.tiebreakWins[t.id]).join('–')}</span>
+          </div>
         )}
-        <p className="mt-2 text-sm text-foreground" aria-live="polite">{status}</p>
+        <p className="text-base font-semibold text-foreground" aria-live="polite">{status}</p>
       </div>
 
       {stages.map(stage => {
@@ -115,9 +134,9 @@ export default function MatchLineup({ matches, onChange, participants, teams }: 
         return (
           <section key={stage} className="space-y-2">
             {stage === 'tiebreak' && (
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="eyebrow">{STAGE_LABEL.tiebreak}</p>
-                <p className="text-xs text-muted-foreground">{idle ? 'Only played if the matches end level' : 'Counts now: the main matches are level'}</p>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h4 className="text-base font-bold text-foreground">{STAGE_LABEL.tiebreak}</h4>
+                <p className="text-sm text-muted-foreground">{idle ? 'Only played if the matches end level' : 'Counts now: the main matches are level'}</p>
               </div>
             )}
             {list.length === 0 && stage === 'main' && (
@@ -131,6 +150,7 @@ export default function MatchLineup({ matches, onChange, participants, teams }: 
                   match={m}
                   person={person}
                   teamOf={(side, choices) => teamName(sideTeam(side, participants, choices))}
+                  toneOf={toneOf}
                   onWinner={w => update(m.id, { winner: m.winner === w ? null : w })}
                   onPick={(side, id) => update(m.id, side === 1 ? { side1: id ? [id] : [], winner: null } : { side2: id ? [id] : [], winner: null })}
                   onEdit={() => setEditing(m)}
@@ -176,12 +196,13 @@ export default function MatchLineup({ matches, onChange, participants, teams }: 
 }
 
 function MatchCard({
-  index, match, person, teamOf, onWinner, onPick, onEdit, onRemove, onUp, onDown,
+  index, match, person, teamOf, toneOf, onWinner, onPick, onEdit, onRemove, onUp, onDown,
 }: {
   index: number;
   match: LineupMatch;
   person: (id: string) => LineupParticipant | undefined;
   teamOf: (side: string[], choices?: string[]) => string;
+  toneOf: (side: string[], choices: string[] | undefined, fallback: number) => Tone;
   onWinner: (w: 1 | 2) => void;
   onPick: (side: 1 | 2, id: string | null) => void;
   onEdit: () => void;
@@ -196,17 +217,18 @@ function MatchCard({
     const choices = n === 1 ? match.side1Choices : match.side2Choices;
     const won = match.winner === n;
     const lost = match.winner !== null && match.winner !== n;
+    const tone = toneOf(ids, choices, n - 1);
     if (!ids.length && choices) {
       return (
-        <div className="rounded-lg border border-dashed border-border p-2">
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Who's playing for {teamOf([], choices)}?</p>
+        <div className="rounded-lg border-2 border-dashed border-border p-2">
+          <p className="mb-1.5 text-sm font-semibold text-muted-foreground">Who’s playing for {teamOf([], choices)}?</p>
           <div className="flex flex-wrap gap-1.5">
             {choices.map(id => (
               <button
                 key={id}
                 type="button"
                 onClick={() => onPick(n, id)}
-                className="rounded-full border border-border bg-card px-3 py-1 text-sm font-medium text-foreground hover:border-primary"
+                className="rounded-full border-2 border-border bg-card px-3 py-1 text-sm font-bold text-foreground transition-colors hover:border-primary"
               >
                 {person(id)?.name ?? '?'}
               </button>
@@ -222,12 +244,14 @@ function MatchCard({
         aria-pressed={won}
         aria-label={`${ids.map(id => person(id)?.name).join(' and ')} won`}
         onClick={() => onWinner(n)}
+        data-tone={won ? tone : undefined}
         className={cn(
-          'flex w-full min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors active:scale-[0.98]',
-          won ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:border-primary/60',
+          'w-full min-w-0 text-left disabled:cursor-not-allowed',
+          won ? 'answer-btn' : cn('flex min-h-[3.75rem] items-center gap-2 rounded-lg px-2.5 py-2', TILE),
           lost && 'opacity-60',
         )}
       >
+        {!won && <AnswerShape index={TONES.indexOf(tone)} className={cn('h-4 w-4 fill-current', SHAPE_INK[tone])} />}
         <span className="flex shrink-0 -space-x-2">
           {ids.map(id => {
             const p = person(id);
@@ -235,26 +259,26 @@ function MatchCard({
           })}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{ids.map(id => person(id)?.name ?? '?').join(' & ')}</span>
-          <span className={cn('block truncate text-[11px]', won ? 'text-primary-foreground/80' : 'text-muted-foreground')}>
-            {teamOf(ids)}
+          {/* One name per line so doubles pairs never get cut off in a narrow column. */}
+          {ids.map(id => (
+            <span key={id} className="block break-words text-sm font-bold leading-tight">{person(id)?.name ?? '?'}</span>
+          ))}
+          <span className={cn('flex min-w-0 items-center gap-2 text-xs font-semibold', won ? 'opacity-90' : 'text-muted-foreground')}>
+            <span className="truncate">{teamOf(ids)}</span>
             {choices && (
-              <>
-                {' · '}
-                <span
-                  role="button"
-                  tabIndex={0}
-                  className="underline"
-                  onClick={e => { e.stopPropagation(); onPick(n, null); }}
-                  onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); onPick(n, null); } }}
-                >
-                  swap
-                </span>
-              </>
+              <span
+                role="button"
+                tabIndex={0}
+                className="shrink-0 underline"
+                onClick={e => { e.stopPropagation(); onPick(n, null); }}
+                onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); onPick(n, null); } }}
+              >
+                swap
+              </span>
             )}
           </span>
         </span>
-        {won && <Crown className="h-4 w-4 shrink-0" />}
+        {won && <Crown className="h-5 w-5 shrink-0 fill-current" />}
       </button>
     );
   };
@@ -262,9 +286,10 @@ function MatchCard({
   return (
     <li className="rounded-xl border border-border bg-card p-2.5" data-testid="lineup-match">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-muted-foreground">
-          <span className="tabular font-mono">#{index}</span> · {doubles ? 'Doubles' : 'Singles'}
-          {match.winner && <span className="ml-1.5 text-primary">· Done</span>}
+        <span className="flex items-center gap-2">
+          <span className="tabular text-lg font-black leading-none text-foreground" aria-label={`Match ${index}`}>{index}</span>
+          <span className="chip">{doubles ? 'Doubles' : 'Singles'}</span>
+          {match.winner && <span className="inline-flex items-center rounded-full bg-primary px-2.5 py-0.5 text-[0.8125rem] font-bold text-primary-foreground">Done</span>}
         </span>
         <span className="flex items-center">
           <IconButton label="Move up" onClick={onUp}><ArrowUp className="h-3.5 w-3.5" /></IconButton>
@@ -275,7 +300,7 @@ function MatchCard({
       </div>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
         {side(1)}
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">vs</span>
+        <span className="vs-badge !h-8 !w-8 !text-xs" aria-hidden>VS</span>
         {side(2)}
       </div>
     </li>
@@ -324,10 +349,13 @@ function MatchEditor({
     const mine = n === 1 ? draft.side1 : draft.side2;
     return (
       <div className="space-y-2">
-        <p className="text-sm font-semibold text-foreground">Side {n === 1 ? 'A' : 'B'} <span className="font-normal text-muted-foreground">· pick 1 or 2</span></p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-base font-bold text-foreground">Side {n === 1 ? 'A' : 'B'}</p>
+          <span className="chip">1 or 2 players</span>
+        </div>
         {teams.map(t => (
           <div key={t.id}>
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t.name}</p>
+            <p className="label mb-1">{t.name}</p>
             <div className="flex flex-wrap gap-1.5">
               {participants.filter(p => p.team_id === t.id).map(p => {
                 const on = mine.includes(p.id);
@@ -340,7 +368,7 @@ function MatchEditor({
                     aria-pressed={on}
                     onClick={() => toggle(n, p.id)}
                     className={cn(
-                      'rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+                      'rounded-full border-2 px-3 py-1 text-sm font-bold transition-colors',
                       on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:border-primary/60',
                       elsewhere && 'opacity-40',
                     )}
@@ -376,7 +404,7 @@ function MatchEditor({
                 aria-pressed={draft.stage === s}
                 onClick={() => setDraft({ ...draft, stage: s })}
                 className={cn(
-                  'rounded-full border px-3 py-1 text-sm font-medium',
+                  'rounded-full border-2 px-3 py-1 text-sm font-bold transition-colors',
                   draft.stage === s ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground',
                 )}
               >
@@ -420,7 +448,7 @@ function PasteLineup({
         <DialogHeader>
           <DialogTitle>Paste a lineup</DialogTitle>
           <DialogDescription>
-            One match per line. Use <b>&amp;</b> for doubles partners and <b>/</b> for "one of these plays". Lines after "if tied" or "tiebreak" only count when the main matches end level.
+            One match per line. Use <b>&amp;</b> for doubles partners and <b>/</b> for “one of these plays”. Lines after “if tied” or “tiebreak” only count when the main matches end level.
           </DialogDescription>
         </DialogHeader>
         <Textarea
@@ -433,12 +461,12 @@ function PasteLineup({
         />
         <div className="space-y-1 text-sm" aria-live="polite">
           {parsed.matches.length > 0 && (
-            <p className="text-foreground">
-              {parsed.matches.length} {parsed.matches.length === 1 ? 'match' : 'matches'}
-              {doubles > 0 && ` · ${doubles} doubles`}
-              {tb > 0 && ` · ${tb} tiebreak`}
-              {picks > 0 && ` · ${picks} picked on the day`}
-            </p>
+            <div className="flex flex-wrap gap-2">
+              <span className="inline-flex items-center rounded-full bg-primary px-2.5 py-0.5 text-[0.8125rem] font-bold text-primary-foreground">{parsed.matches.length} {parsed.matches.length === 1 ? 'match' : 'matches'}</span>
+              {doubles > 0 && <span className="chip">{doubles} doubles</span>}
+              {tb > 0 && <span className="chip">{tb} tiebreak</span>}
+              {picks > 0 && <span className="chip">{picks} picked on the day</span>}
+            </div>
           )}
           {parsed.unknown.length > 0 && (
             <p className="flex items-start gap-1.5 text-destructive">
@@ -447,7 +475,12 @@ function PasteLineup({
             </p>
           )}
           {parsed.skipped.length > 0 && parsed.unknown.length === 0 && (
-            <p className="text-destructive">Couldn't read: {parsed.skipped.slice(0, 3).join(' · ')}</p>
+            <div className="space-y-1">
+              <p className="text-destructive">Couldn’t read:</p>
+              <ul className="flex flex-wrap gap-1.5">
+                {parsed.skipped.slice(0, 3).map((line, i) => <li key={i} className="chip">{line}</li>)}
+              </ul>
+            </div>
           )}
         </div>
         <DialogFooter className="gap-2">

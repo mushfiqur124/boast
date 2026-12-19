@@ -69,15 +69,12 @@ export function AvatarEditorSlot({ open, onClose, token, identity, onSaved, onSi
       <ThemeBackdrop />
       <div className="relative mx-auto w-full max-w-md px-3 pb-8 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="mb-3 flex items-center justify-between gap-3 px-1">
-          <div className="min-w-0">
-            <p className="eyebrow">Your avatar</p>
-            <h2 className="truncate text-xl font-semibold tracking-tight">{initial ? 'Tweak your look' : 'Make your avatar'}</h2>
-          </div>
+          <h2 className="min-w-0 truncate text-2xl font-extrabold tracking-tight">{initial ? 'Tweak your look' : 'Make your avatar'}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-[0_3px_0_hsl(var(--edge-ink)/0.35)] active:translate-y-[2px] active:shadow-[0_1px_0_hsl(var(--edge-ink)/0.35)]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -85,7 +82,7 @@ export function AvatarEditorSlot({ open, onClose, token, identity, onSaved, onSi
         <Suspense
           fallback={
             <div className="flex justify-center py-20">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground motion-reduce:animate-none" />
             </div>
           }
         >

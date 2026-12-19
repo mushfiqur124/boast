@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { Crown } from 'lucide-react';
 import { Avatar } from '@/components/avatar/Avatar';
+import { AnswerShape } from '@/components/trivia/AnswerShape';
 import { AvatarRig } from '@/components/avatar/AvatarRig';
 import { parseTraits } from '@/components/avatar/traits';
 import { fireConfetti } from '@/components/trivia/podiumFx';
@@ -49,13 +50,18 @@ export function FinalCard({ teams, participants, me, colourOf }: FinalCardProps)
       ? `${myTeam.name} finished ${ordinal(myRank)}, ${top.total_score - myTeam.total_score} behind. There's always next year.`
       : 'That is a wrap.';
 
+  const runnerUp = !tie ? teams[1] : undefined;
+
   return (
-    <section className="surface overflow-hidden p-4" data-testid="final-card">
-      <p className="eyebrow flex items-center gap-1.5 text-primary">
-        <Crown className="h-3.5 w-3.5" /> Final result
-      </p>
-      <h1 className="mt-1 text-2xl font-extrabold tracking-tight">{headline}</h1>
-      <div className="mt-3 flex items-end gap-4">
+    <section className="champion-slab" data-testid="final-card">
+      <div className="champion-shapes" aria-hidden>
+        {[0, 1, 2, 3].map(i => <AnswerShape key={i} index={i} className="champion-shape" />)}
+      </div>
+      <h1 className="relative flex items-start gap-2 pr-16 text-3xl font-extrabold leading-tight tracking-tight">
+        <Crown className="mt-1 h-7 w-7 shrink-0 fill-[hsl(var(--k-crown))] text-[hsl(var(--k-crown-ink))]" aria-hidden />
+        <span className="min-w-0 break-words">{headline}</span>
+      </h1>
+      <div className="relative flex w-full items-end gap-4">
         <div className="shrink-0" style={{ width: 96, height: traits ? 170 : 96 }}>
           {traits ? (
             <AvatarRig
@@ -71,20 +77,29 @@ export function FinalCard({ teams, participants, me, colourOf }: FinalCardProps)
             </div>
           )}
         </div>
-        <div className="min-w-0 flex-1 pb-2">
-          <p className="text-sm font-semibold">{line}</p>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Final score: {top.name} {top.total_score}
-            {teams[1] && !tie ? `, ${teams[1].name} ${teams[1].total_score}` : ''}
-          </p>
+        <p className="min-w-0 flex-1 pb-2 text-base font-bold">{line}</p>
+      </div>
+      <div className="champion-stats">
+        <div className="stat-tile" data-tone="white">
+          <span className="stat-tile-value tabular">{top.total_score}</span>
+          <span className="stat-tile-label truncate">{top.name}</span>
         </div>
+        {runnerUp && (
+          <div className="stat-tile" data-tone="white">
+            <span className="stat-tile-value tabular">{runnerUp.total_score}</span>
+            <span className="stat-tile-label truncate">{runnerUp.name}</span>
+          </div>
+        )}
       </div>
       {champMembers.length > 0 && (
-        <div className="mt-3 border-t border-border pt-3">
-          <p className="eyebrow">Champions</p>
+        <div className="relative w-full">
+          <h2 className="text-lg font-extrabold">Champions</h2>
           <ul className="mt-2 flex flex-wrap gap-2">
             {champMembers.map(p => (
-              <li key={p.id} className="flex items-center gap-1.5 rounded-full border border-border py-0.5 pl-0.5 pr-2.5 text-xs font-semibold">
+              <li
+                key={p.id}
+                className="flex items-center gap-1.5 rounded-full bg-[hsl(var(--paper))] py-0.5 pl-0.5 pr-2.5 text-sm font-bold text-[hsl(var(--surface-ink))]"
+              >
                 <Avatar traits={p.avatar} name={p.name} color={colourOf(p.team_id)} size="xs" decorative />
                 {p.name}
               </li>

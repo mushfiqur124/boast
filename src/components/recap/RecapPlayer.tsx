@@ -7,14 +7,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { pulsePartyBackground } from '@/components/theme/themeConfig';
+import { X } from 'lucide-react';
 import { Avatar } from '@/components/avatar/Avatar';
-import { INK } from './art';
+import { cn } from '@/lib/utils';
 import { parseRecapScript } from './buildRecap';
 import { cannedCaption } from './captions';
 import { ResultCard } from './ResultCard';
 import { SceneStage, type SceneStageHandle } from './SceneStage';
 import { SCENES } from './scenes';
 import type { RecapActor, RecapScript } from './types';
+
+const INK = 'hsl(var(--surface-ink))';
+const PAPER = 'hsl(var(--paper))';
+
+/** Header buttons: solid comic pills with an ink drop edge, pressed down on tap. */
+const pill =
+  'inline-flex h-9 min-w-9 items-center justify-center rounded-full border-[2.5px] border-[hsl(var(--surface-ink))] px-3.5 text-sm font-black shadow-[0_3px_0_hsl(var(--surface-ink))] transition-[transform,box-shadow] duration-75 active:translate-y-[2px] active:shadow-[0_1px_0_hsl(var(--surface-ink))] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[hsl(var(--ring))] motion-reduce:transition-none motion-reduce:active:translate-y-0';
+const pillTone = {
+  paper: 'bg-[hsl(var(--paper))] text-[hsl(var(--surface-ink))]',
+  ink: 'bg-[hsl(var(--surface-ink))] text-[hsl(var(--paper))]',
+  purple: 'bg-[hsl(var(--surface-purple))] text-[hsl(var(--paper))]',
+};
 
 export interface RecapPlayerProps {
   script: RecapScript;
@@ -78,17 +91,18 @@ function Plate({ side, label, sub, actors }: { side: 'l' | 'r'; label: string; s
         minWidth: 0,
         maxWidth: '44%',
         padding: '6px 12px',
-        background: lead?.color ?? '#7b3fe4',
-        color: '#ffffff',
+        // The lead's team colour is data; purple only when there is nobody to show.
+        background: lead?.color ?? 'hsl(var(--surface-purple))',
+        color: PAPER,
         border: `3px solid ${INK}`,
         borderRadius: 12,
-        boxShadow: `4px 4px 0 ${INK}`,
+        boxShadow: `0 4px 0 ${INK}`,
       }}
     >
-      {lead && <Avatar traits={lead.hasAvatar ? lead.traits : null} name={lead.name} color={lead.color} size={36} decorative style={{ flex: 'none', background: '#ffffff' }} />}
+      {lead && <Avatar traits={lead.hasAvatar ? lead.traits : null} name={lead.name} color={lead.color} size={36} decorative style={{ flex: 'none', background: PAPER }} />}
       <div style={{ minWidth: 0, textAlign: side === 'l' ? 'left' : 'right', transform: 'skewX(8deg)' }}>
-        <div style={{ fontWeight: 900, fontSize: 'clamp(12px, 3.4vw, 22px)', lineHeight: 1.05, textTransform: 'uppercase', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', textShadow: `2px 2px 0 ${INK}` }}>{label}</div>
-        {sub && <div style={{ fontWeight: 800, fontSize: 'clamp(10px, 2.6vw, 13px)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</div>}
+        <div style={{ fontWeight: 900, fontSize: 'clamp(12px, 3.4vw, 22px)', lineHeight: 1.05, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', textShadow: `2px 2px 0 ${INK}` }}>{label}</div>
+        {sub && <div style={{ fontWeight: 700, fontSize: 'clamp(11px, 2.8vw, 14px)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</div>}
       </div>
     </div>
   );
@@ -169,7 +183,7 @@ export function RecapPlayer({ script, caption, live = false, startAtResult = fal
       role="dialog"
       aria-modal
       aria-label={`Recap: ${script.activityName}`}
-      style={{ position: 'fixed', inset: 0, zIndex: 80, background: scene.backdrop.wall, color: '#ffffff', fontFamily: 'Montserrat, Geist, system-ui, sans-serif', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+      style={{ position: 'fixed', inset: 0, zIndex: 80, background: scene.backdrop.wall, color: PAPER, fontFamily: 'Montserrat, Geist, system-ui, sans-serif', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
       onClick={!done ? skip : cardOpen ? undefined : () => setCardOpen(true)}
     >
       <style>{CSS}</style>
@@ -184,39 +198,39 @@ export function RecapPlayer({ script, caption, live = false, startAtResult = fal
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
             {live && (
-              <span className="rcp-live" style={{ fontSize: 11, fontWeight: 900, letterSpacing: '0.12em', background: '#e21b3c', color: '#ffffff', padding: '3px 7px', borderRadius: 6, border: `2px solid ${INK}` }}>
-                LIVE
+              <span className="rcp-live chip shrink-0" style={{ fontSize: 13, fontWeight: 900, background: 'hsl(var(--k-red))', color: PAPER, boxShadow: `0 2px 0 ${INK}` }}>
+                Live
               </span>
             )}
-            <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textShadow: `1px 1px 0 ${INK}` }}>
+            <span style={{ fontSize: 15, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textShadow: `1px 1px 0 ${INK}` }}>
               {script.activityName}
             </span>
           </div>
           <div style={{ display: 'flex', gap: 6, pointerEvents: 'auto' }}>
             {!done && (
-              <button type="button" onClick={e => { e.stopPropagation(); skip(); }} style={pill('#ffffff', INK)} autoFocus>
+              <button type="button" onClick={e => { e.stopPropagation(); skip(); }} className={cn(pill, pillTone.paper)} autoFocus>
                 Skip
               </button>
             )}
             {done && (
-              <button type="button" onClick={e => { e.stopPropagation(); setCardOpen(o => !o); }} style={pill('#ffffff', INK)} aria-pressed={!cardOpen}>
+              <button type="button" onClick={e => { e.stopPropagation(); setCardOpen(o => !o); }} className={cn(pill, pillTone.paper)} aria-pressed={!cardOpen}>
                 {cardOpen ? 'Scene' : 'Result'}
               </button>
             )}
-            <button type="button" aria-label="Close recap" onClick={e => { e.stopPropagation(); onClose(); }} style={pill(INK, '#ffffff')}>
-              ✕
+            <button type="button" aria-label="Close recap" onClick={e => { e.stopPropagation(); onClose(); }} className={cn(pill, pillTone.ink, 'px-0')}>
+              <X className="h-5 w-5" strokeWidth={3} aria-hidden />
             </button>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
           <Plate side="l" {...heroSide} />
-          <span className="rcp-vs" style={{ fontWeight: 900, fontStyle: 'italic', fontSize: 'clamp(20px, 5vw, 30px)', color: '#ffd23f', WebkitTextStroke: `1.5px ${INK}`, textShadow: `2px 3px 0 ${INK}` }}>VS</span>
+          <span className="rcp-vs vs-badge shrink-0" style={{ border: `2.5px solid ${INK}` }}>VS</span>
           <Plate side="r" {...victimSide} />
         </div>
       </div>
 
       {(!done || !cardOpen) && (
-        <p style={{ position: 'absolute', left: 0, right: 0, bottom: 'max(10px, env(safe-area-inset-bottom))', textAlign: 'center', fontSize: 12, fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#ffffff', textShadow: `1px 1px 0 ${INK}`, pointerEvents: 'none', zIndex: 50 }}>
+        <p style={{ position: 'absolute', left: 0, right: 0, bottom: 'max(10px, env(safe-area-inset-bottom))', textAlign: 'center', fontSize: 15, fontWeight: 800, color: PAPER, textShadow: `1px 1px 0 ${INK}`, pointerEvents: 'none', zIndex: 50 }}>
           {done ? 'Tap for the result' : 'Tap to skip'}
         </p>
       )}
@@ -231,32 +245,16 @@ export function RecapPlayer({ script, caption, live = false, startAtResult = fal
   );
 }
 
-const pill = (bg: string, fg: string): React.CSSProperties => ({
-  height: 34,
-  minWidth: 34,
-  padding: '0 12px',
-  borderRadius: 999,
-  background: bg,
-  color: fg,
-  border: `2.5px solid ${INK}`,
-  boxShadow: `2px 3px 0 ${INK}`,
-  fontWeight: 900,
-  fontSize: 13,
-  letterSpacing: '0.06em',
-  textTransform: 'uppercase',
-  cursor: 'pointer',
-});
 
 /** A recaps row (payload = RecapScript). Falls back to a plain caption card if the payload is unusable. */
 export function RecapRowPlayer({ recap, live = false, onClose }: { recap: { payload: unknown; caption: string | null }; live?: boolean; onClose: () => void }) {
   const script = useMemo(() => parseRecapScript(recap.payload), [recap.payload]);
   if (!script) {
     return createPortal(
-      <div role="dialog" aria-modal style={{ position: 'fixed', inset: 0, zIndex: 80, display: 'grid', placeItems: 'center', padding: 24, background: '#281058' }}>
-        <div style={{ maxWidth: 380, width: '100%', background: '#ffffff', color: INK, border: `3px solid ${INK}`, borderRadius: 18, boxShadow: `6px 7px 0 ${INK}`, padding: 20, textAlign: 'center', fontFamily: 'Montserrat, Geist, system-ui, sans-serif' }}>
-          <p style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#6b6778' }}>Recap</p>
-          <p style={{ marginTop: 6, fontSize: 18, fontWeight: 800 }}>{recap.caption ?? 'That one is in the books.'}</p>
-          <button type="button" onClick={onClose} style={{ ...pill('#7b3fe4', '#ffffff'), marginTop: 16, height: 42, width: '100%' }} autoFocus>
+      <div role="dialog" aria-modal style={{ position: 'fixed', inset: 0, zIndex: 80, display: 'grid', placeItems: 'center', padding: 24, background: 'hsl(var(--edge-ink))' }}>
+        <div style={{ maxWidth: 380, width: '100%', background: PAPER, color: INK, border: `3px solid ${INK}`, borderRadius: 18, boxShadow: `0 8px 0 ${INK}`, padding: 20, textAlign: 'center', fontFamily: 'Montserrat, Geist, system-ui, sans-serif' }}>
+          <p style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.3 }}>{recap.caption ?? 'That one is in the books.'}</p>
+          <button type="button" onClick={onClose} className={cn(pill, pillTone.purple, 'mt-4 h-12 w-full text-base')} autoFocus>
             Done
           </button>
         </div>

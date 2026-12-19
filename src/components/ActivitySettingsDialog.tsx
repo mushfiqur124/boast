@@ -10,6 +10,15 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { AnswerShape } from '@/components/trivia/AnswerShape';
+
+const TONES = ['red', 'blue', 'yellow', 'green'] as const;
+const SHAPE_INK = [
+  'text-[hsl(var(--k-red))]',
+  'text-[hsl(var(--k-blue))]',
+  'text-[hsl(var(--k-yellow))]',
+  'text-[hsl(var(--k-green))]',
+];
 
 export interface EditableActivity {
   id: string;
@@ -50,7 +59,7 @@ export default function ActivitySettingsDialog({
     setSaving(true);
     try {
       if (scoringChanged) {
-        // Old results can't be read under a new format: clear them (and any lineup) first.
+        // Old results can’t be read under a new format: clear them (and any lineup) first.
         const { error: e1 } = await supabase.from('scores').delete().eq('activity_id', activity.id);
         if (e1) throw e1;
         const { error: e2 } = await supabase.from('matches').delete().eq('activity_id', activity.id);
@@ -70,7 +79,7 @@ export default function ActivitySettingsDialog({
       onClose();
     } catch (err) {
       console.error('Error updating activity:', err);
-      toast({ title: "Couldn't update the activity", variant: 'destructive' });
+      toast({ title: "Couldn’t update the activity", variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -81,7 +90,7 @@ export default function ActivitySettingsDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Activity settings</DialogTitle>
-          <DialogDescription>Rename it or change how it's scored.</DialogDescription>
+          <DialogDescription>Rename it or change how it’s scored.</DialogDescription>
         </DialogHeader>
         <div className="space-y-5">
           <div className="space-y-1.5">
@@ -91,7 +100,7 @@ export default function ActivitySettingsDialog({
           <div className="space-y-2" role="radiogroup" aria-label="Scoring">
             <Label>Scoring</Label>
             <div className="grid gap-2 sm:grid-cols-2">
-              {KINDS.map(k => {
+              {KINDS.map((k, i) => {
                 const on = k.key === kind;
                 return (
                   <button
@@ -100,15 +109,24 @@ export default function ActivitySettingsDialog({
                     role="radio"
                     aria-checked={on}
                     onClick={() => setKind(k.key)}
+                    data-tone={on ? TONES[i % TONES.length] : undefined}
                     className={cn(
-                      'rounded-xl border p-3 text-left transition-colors',
-                      on ? 'border-primary bg-primary/10' : 'border-border bg-card hover:border-primary/60',
+                      'items-start text-left',
+                      on
+                        ? 'answer-btn'
+                        : 'flex gap-3 rounded-xl border-2 border-border bg-card p-3 text-foreground shadow-[0_3px_0_hsl(var(--border))] transition-[transform,box-shadow,border-color] hover:border-primary/60 active:translate-y-[2px] active:shadow-none motion-reduce:transition-none motion-reduce:active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                     )}
                   >
-                    <span className="block text-sm font-semibold text-foreground">
-                      {k.title} <span className="font-normal text-muted-foreground">· {k.type === 'team' ? 'team' : 'players'}</span>
+                    <AnswerShape index={i % 4} className={cn('mt-0.5 h-5 w-5', on ? 'fill-current' : cn('fill-current', SHAPE_INK[i % 4]))} />
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2 text-base font-bold">
+                        {k.title}
+                        <span className={on ? 'rounded-full bg-[hsl(var(--paper))] px-2 py-0.5 text-xs font-bold text-[hsl(var(--surface-ink))]' : 'chip text-xs'}>
+                          {k.type === 'team' ? 'Team' : 'Players'}
+                        </span>
+                      </span>
+                      <span className={cn('mt-1 block text-sm font-medium', on ? 'opacity-90' : 'text-muted-foreground')}>{k.hint}</span>
                     </span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">{k.hint}</span>
                   </button>
                 );
               })}
@@ -121,18 +139,18 @@ export default function ActivitySettingsDialog({
             </div>
           )}
           {chosen.type === 'individual' && (
-            <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2.5">
+            <div className="flex items-start justify-between gap-3 rounded-lg border-2 border-border px-3 py-2.5">
               <Label htmlFor="activity-bonuses" className="text-sm font-normal text-muted-foreground">
-                <span className="block font-medium text-foreground">Player bonuses</span>
-                Extra points for the best and worst players, on top of the team result. Turn off for "team with the most wins".
+                <span className="block font-bold text-foreground">Player bonuses</span>
+                Extra points for the best and worst players, on top of the team result. Turn off for “team with the most wins”.
               </Label>
               <Switch id="activity-bonuses" checked={bonuses} onCheckedChange={setBonuses} />
             </div>
           )}
           {clearsResults && (
-            <p className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-foreground">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-              Changing the scoring clears this activity's saved results and team points. You'll enter them again.
+            <p className="flex items-start gap-2 rounded-lg bg-destructive px-3 py-2.5 text-sm font-semibold text-destructive-foreground">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              Changing the scoring clears this activity’s saved results and team points. You’ll enter them again.
             </p>
           )}
         </div>

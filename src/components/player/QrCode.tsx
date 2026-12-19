@@ -28,15 +28,15 @@ export function QrCode({ value, size = 220, className, label }: { value: string;
 
   return (
     <div
-      className={cn('flex items-center justify-center overflow-hidden rounded-xl bg-white', className)}
+      className={cn('flex items-center justify-center overflow-hidden rounded-xl bg-[hsl(var(--paper))]', className)}
       style={{ width: size, height: size }}
     >
       {src ? (
         <img src={src} width={size} height={size} alt={label ?? 'QR code'} className="h-full w-full [image-rendering:pixelated]" />
       ) : failed ? (
-        <p className="px-4 text-center text-xs text-[#4b4f63]">QR code unavailable. Use the link instead.</p>
+        <p className="px-4 text-center text-xs text-[hsl(var(--surface-ink-2))]">QR code unavailable. Use the link instead.</p>
       ) : (
-        <Loader2 className="h-6 w-6 animate-spin text-[#4b4f63]" />
+        <Loader2 className="h-6 w-6 animate-spin text-[hsl(var(--surface-ink-2))] motion-reduce:animate-none" />
       )}
     </div>
   );

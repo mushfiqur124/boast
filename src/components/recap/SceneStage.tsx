@@ -91,10 +91,9 @@ const Actor = memo(function Actor({
             padding: '2px 8px',
             borderRadius: 6,
             background: spec.actor.color,
-            color: '#ffffff',
+            color: 'hsl(var(--paper))',
             border: `2.5px solid ${INK}`,
-            boxShadow: `2px 2px 0 ${INK}`,
-            letterSpacing: '0.02em',
+            boxShadow: `0 3px 0 ${INK}`,
           }}
         >
           {spec.actor.name}

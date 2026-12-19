@@ -154,15 +154,15 @@ export function SelfieCapture({ onTraits, onCancel, className }: SelfieCapturePr
         {stage === 'camera' && (
           <>
             <video ref={videoRef} playsInline muted autoPlay className="h-full w-full -scale-x-100 object-cover" />
-            <div aria-hidden className="pointer-events-none absolute inset-[14%_20%] rounded-[50%] border-4 border-dashed border-white" />
+            <div aria-hidden className="pointer-events-none absolute inset-[14%_20%] rounded-[50%] border-4 border-dashed border-[hsl(var(--paper))]" />
           </>
         )}
         {(stage === 'review' || stage === 'sending') && photo && (
           <img src={`data:image/jpeg;base64,${photo}`} alt="Your selfie" className="h-full w-full object-cover" />
         )}
         {stage === 'sending' && (
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-black py-3 text-sm font-semibold text-white">
-            <Loader2 className="h-4 w-4 animate-spin" /> Sketching your mug...
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-[hsl(var(--surface-ink))] py-3 text-sm font-bold text-[hsl(var(--paper))]">
+            <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Sketching your mug…
           </div>
         )}
         {(stage === 'intro' || stage === 'error') && (

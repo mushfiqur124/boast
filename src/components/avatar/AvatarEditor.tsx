@@ -175,8 +175,8 @@ export function AvatarEditor({
 
       <div className="flex items-center justify-between gap-2 px-1">
         <div className="min-w-0">
-          <div className="eyebrow">{cat.label}</div>
-          <div className="truncate text-sm font-semibold">{cat.kind === 'number' ? `#${traits.number}` : optionLabel(cat.key, currentId)}</div>
+          <div className="label">{cat.label}</div>
+          <div className="truncate text-base font-bold">{cat.kind === 'number' ? `#${traits.number}` : optionLabel(cat.key, currentId)}</div>
         </div>
         <div className="flex shrink-0 gap-2">
           {enableSelfie && (
@@ -209,7 +209,7 @@ export function AvatarEditor({
             data-selected={i === catIndex}
             onClick={() => setCatIndex(i)}
             className={cn(
-              'shrink-0 snap-start rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors',
+              'shrink-0 snap-start rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
               i === catIndex ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-accent',
             )}
           >
@@ -256,7 +256,7 @@ export function AvatarEditor({
                 aria-pressed={selected}
                 title={o.label}
                 className={cn(
-                  'relative h-12 w-12 shrink-0 snap-center rounded-full border-2 border-border transition-transform',
+                  'relative h-12 w-12 shrink-0 snap-center rounded-full border-2 border-border transition-transform motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                   selected && 'scale-110 border-foreground',
                 )}
                 style={{ background: o.hex }}
@@ -282,7 +282,7 @@ export function AvatarEditor({
                 onClick={() => set({ [cat.key]: o.id } as Partial<AvatarTraits>)}
                 aria-pressed={selected}
                 className={cn(
-                  'flex w-[76px] shrink-0 snap-center flex-col items-center gap-1 rounded-xl border-2 bg-background p-1 transition-colors',
+                  'flex w-[76px] shrink-0 snap-center flex-col items-center gap-1 rounded-xl border-2 bg-background p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                   selected ? 'border-primary' : 'border-border hover:border-input',
                 )}
               >
@@ -301,7 +301,7 @@ export function AvatarEditor({
           </Button>
         )}
         <Button className="flex-[2]" size="lg" onClick={() => void save()} disabled={saving}>
-          {saving ? <Loader2 className="animate-spin" /> : <Check />} {saveLabel}
+          {saving ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Check />} {saveLabel}
         </Button>
       </div>
     </div>
