@@ -27,6 +27,8 @@ export interface GenerateOptions {
   timeoutMs?: number;
   /** Images sent alongside the (last) user turn, as base64 without a data: prefix. */
   images?: ImageInput[];
+  /** Models to try in order, instead of the configured chain (e.g. fast vision models first). */
+  models?: string[];
 }
 
 export interface ImageInput {
@@ -119,7 +121,7 @@ function mapError(error: unknown): never {
 }
 
 /** Models to try in order: the configured one, then fallbacks for when it is overloaded or unavailable. */
-const modelChain = () => {
+export const modelChain = () => {
   const fallbacks = (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.8-flash,gemini-3.5-flash-lite')
     .split(',').map(m => m.trim()).filter(Boolean);
   return [...new Set([geminiModel(), ...fallbacks])];
@@ -131,7 +133,7 @@ const statusOf = (error: unknown) =>
 async function run(options: GenerateOptions, responseFormat?: { schema: Record<string, unknown> }) {
   const ai = getClient();
   const deadline = Date.now() + (options.timeoutMs ?? 50_000);
-  const models = modelChain();
+  const models = options.models?.length ? [...new Set(options.models)] : modelChain();
   let interaction;
   let usedModel = models[0];
   for (let i = 0; i < models.length; i++) {

@@ -3,12 +3,15 @@
 // The image is only forwarded to the model for this one request: it is never stored or logged,
 // and the model call runs with store: false.
 import { HttpError, errorResponse, json, readJsonBody } from './_lib/data.js';
-import { generateJson, type ImageInput } from './_lib/gemini.js';
+import { generateJson, modelChain, type ImageInput } from './_lib/gemini.js';
+
+const AVATAR_MODELS = () =>
+  (process.env.GEMINI_AVATAR_MODELS ?? 'gemini-3.5-flash-lite,gemini-3.8-flash').split(',').map(m => m.trim()).filter(Boolean);
 import {
   ENUM_TRAIT_KEYS, TRAIT_OPTIONS, normalizeTraits, randomTraits, type AvatarTraits, type Choice, type EnumTraitKey,
 } from '../src/components/avatar/traits.js';
 
-export const config = { maxDuration: 30 };
+export const config = { maxDuration: 60 };
 
 /** Decoded size cap. The client sends ~512px JPEGs (~40-120 KB); this leaves room for a raw upload. */
 export const MAX_IMAGE_BYTES = 1_500_000;
@@ -109,9 +112,11 @@ export async function handleAvatarTraits(request: Request): Promise<Response> {
       input: 'Pick the avatar settings for the person in this selfie.',
       images: [image],
       schema: traitsSchema(),
-      thinkingLevel: 'low',
-      maxOutputTokens: 1024,
-      timeoutMs: 26_000,
+      // Reading a face into a few enum picks is easy: fast vision models first, minimal thinking.
+      models: [...AVATAR_MODELS(), ...modelChain()],
+      thinkingLevel: 'minimal',
+      maxOutputTokens: 600,
+      timeoutMs: 50_000,
     });
     return json({ traits: traitsFromModel(data) });
   } catch (error) {

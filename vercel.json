@@ -1,8 +1,17 @@
 {
   "functions": {
-    "api/roast.ts": { "maxDuration": 300 },
-    "api/chat.ts": { "maxDuration": 60 },
-    "api/take.ts": { "maxDuration": 60 }
+    "api/roast.ts": {
+      "maxDuration": 300
+    },
+    "api/chat.ts": {
+      "maxDuration": 60
+    },
+    "api/take.ts": {
+      "maxDuration": 60
+    },
+    "api/avatar-traits.ts": {
+      "maxDuration": 60
+    }
   },
   "rewrites": [
     {

@@ -2,11 +2,12 @@
 // /api/avatar-traits to read it. The photo only lives in memory; nothing is stored.
 import { normalizeTraits, type AvatarTraits } from './traits';
 
-export const SELFIE_MAX_SIDE = 512;
+// Small is plenty for picking hair, skin and clothes, and uploads fast on a phone.
+export const SELFIE_MAX_SIDE = 384;
 const ENDPOINT = '/api/avatar-traits';
 
 /** Draw any image source onto a canvas at most `max` px on its long side; returns base64 JPEG (no prefix). */
-export function toJpegBase64(source: CanvasImageSource, width: number, height: number, max = SELFIE_MAX_SIDE, quality = 0.85): string {
+export function toJpegBase64(source: CanvasImageSource, width: number, height: number, max = SELFIE_MAX_SIDE, quality = 0.8): string {
   if (!width || !height) throw new Error('The photo is empty.');
   const scale = Math.min(1, max / Math.max(width, height));
   const w = Math.max(1, Math.round(width * scale));
@@ -79,7 +80,9 @@ export async function requestSelfieTraits(base64Jpeg: string, signal?: AbortSign
     // Non-JSON (e.g. the dev server has no /api): handled below.
   }
   if (!res.ok) {
-    throw new Error(typeof body.error === 'string' && body.error ? body.error : 'The avatar robot is offline right now.');
+    if (typeof body.error === 'string' && body.error) throw new Error(body.error);
+    if (res.status === 504) throw new Error('The AI took too long. Try again, or build your look by hand below.');
+    throw new Error('The avatar robot is offline right now.');
   }
   const traits = normalizeTraits(body.traits);
   if (!traits) throw new Error('The avatar robot sent back nonsense. Try again.');
