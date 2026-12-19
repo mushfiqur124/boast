@@ -131,8 +131,10 @@ async function run(options: GenerateOptions, responseFormat?: { schema: Record<s
             ? { response_format: { type: 'text' as const, mime_type: 'application/json', schema: responseFormat.schema } }
             : {}),
         },
-        // Leave time for fallbacks: the first model gets at most 60% of the budget.
-        { timeout_ms: i < models.length - 1 ? Math.max(8_000, Math.floor(remaining * 0.6)) : Math.max(5_000, remaining) },
+        // Fail fast (no SDK retries) on all but the last model so fallbacks get time.
+        i < models.length - 1
+          ? { timeout_ms: Math.max(8_000, Math.floor(remaining * 0.45)), retries: { strategy: 'none' as const } }
+          : { timeout_ms: Math.max(5_000, remaining) },
       );
       break;
     } catch (error) {
