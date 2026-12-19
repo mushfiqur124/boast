@@ -232,7 +232,7 @@ const Index = () => {
                 ))}
               </div>
             </div>
-            <div className="surface absolute -bottom-6 -left-4 hidden items-center gap-3 px-4 py-3 shadow-2xl shadow-black/60 sm:flex">
+            <div className="surface absolute -bottom-6 -left-4 hidden items-center gap-3 px-4 py-3 shadow-2xl shadow-black/10 sm:flex">
               <Swords className="h-4 w-4 text-primary" />
               <span className="text-sm"><span className="font-medium">Maya</span> <span className="text-muted-foreground">def.</span> <span className="text-muted-foreground">Jordan</span></span>
               <span className="eyebrow">Arm wrestle</span>

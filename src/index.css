@@ -7,58 +7,58 @@ All colors MUST be HSL.
 */
 
 @layer base {
-  /* Boast design system: dark, flat, one accent. No gradients.
+  /* Boast design system: light, flat, one accent. No gradients.
      All colors are HSL channel triplets used as hsl(var(--token)). */
   :root, .dark {
-    color-scheme: dark;
+    color-scheme: light;
 
-    --background: 240 6% 4%;
-    --foreground: 0 0% 96%;
+    --background: 0 0% 99%;
+    --foreground: 240 10% 6%;
 
-    --card: 240 5% 7%;
-    --card-foreground: 0 0% 96%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 6%;
 
-    --popover: 240 5% 8%;
-    --popover-foreground: 0 0% 96%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 6%;
 
-    /* Electric lime accent */
-    --primary: 78 90% 58%;
-    --primary-foreground: 240 6% 6%;
+    /* Deep lime accent: readable as text on white, white text on it */
+    --primary: 86 78% 32%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 240 4% 12%;
-    --secondary-foreground: 0 0% 96%;
+    --secondary: 240 5% 95%;
+    --secondary-foreground: 240 10% 6%;
 
-    --muted: 240 4% 11%;
-    --muted-foreground: 240 4% 58%;
+    --muted: 240 5% 95%;
+    --muted-foreground: 240 4% 44%;
 
-    --accent: 240 4% 13%;
-    --accent-foreground: 0 0% 96%;
+    --accent: 240 5% 95%;
+    --accent-foreground: 240 10% 6%;
 
-    --destructive: 0 78% 60%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: 0 72% 50%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 240 4% 15%;
-    --input: 240 4% 17%;
-    --ring: 78 90% 58%;
+    --border: 240 6% 90%;
+    --input: 240 6% 87%;
+    --ring: 86 78% 32%;
 
     --radius: 0.75rem;
 
-    /* Semantic extras */
-    --success: 142 70% 52%;
-    --warning: 38 95% 58%;
-    --gold: 45 95% 60%;
-    --silver: 220 10% 74%;
-    --bronze: 24 72% 56%;
-    --surface-2: 240 4% 10%;
+    /* Semantic extras (darkened for contrast on white) */
+    --success: 142 72% 32%;
+    --warning: 32 95% 42%;
+    --gold: 40 92% 42%;
+    --silver: 220 8% 48%;
+    --bronze: 22 72% 44%;
+    --surface-2: 240 5% 97%;
 
-    --sidebar-background: 240 5% 7%;
-    --sidebar-foreground: 0 0% 96%;
-    --sidebar-primary: 78 90% 58%;
-    --sidebar-primary-foreground: 240 6% 6%;
-    --sidebar-accent: 240 4% 13%;
-    --sidebar-accent-foreground: 0 0% 96%;
-    --sidebar-border: 240 4% 15%;
-    --sidebar-ring: 78 90% 58%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 240 10% 6%;
+    --sidebar-primary: 86 78% 32%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 5% 95%;
+    --sidebar-accent-foreground: 240 10% 6%;
+    --sidebar-border: 240 6% 90%;
+    --sidebar-ring: 86 78% 32%;
   }
 }
 
@@ -76,13 +76,13 @@ All colors MUST be HSL.
     @apply bg-background text-foreground font-sans;
     font-feature-settings: "ss01", "cv11";
     /* Faint dot grid for texture */
-    background-image: radial-gradient(hsl(0 0% 100% / 0.035) 1px, transparent 1px);
+    background-image: radial-gradient(hsl(240 10% 10% / 0.06) 1px, transparent 1px);
     background-size: 24px 24px;
     background-attachment: fixed;
   }
 
   ::selection {
-    background: hsl(var(--primary) / 0.3);
+    background: hsl(var(--primary) / 0.2);
   }
 
   h1, h2, h3, h4 {
