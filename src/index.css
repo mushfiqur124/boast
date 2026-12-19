@@ -508,6 +508,28 @@ All colors MUST be HSL.
 .kd-mark-face { fill: none; stroke: hsl(var(--surface-ink)); stroke-width: 2.6; stroke-linecap: round; }
 .kd-mark--sm { width: 1.25rem; height: 1.25rem; }
 
+/* Scoreboard rows: solid bars with a drop edge, no nested cards or accent stripes. */
+.score-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.875rem 1.25rem;
+  border-radius: var(--radius);
+  background: hsl(var(--paper));
+  color: hsl(var(--surface-ink));
+  border: 1px solid hsl(var(--border));
+  box-shadow: 0 4px 0 hsl(var(--edge-ink) / 0.35);
+}
+.score-row[data-leader] { background: hsl(var(--k-crown)); border-color: transparent; box-shadow: 0 4px 0 hsl(var(--edge-gold)); }
+.score-row-rank { width: 2rem; flex-shrink: 0; font-size: 1.75rem; font-weight: 900; line-height: 1; text-align: center; }
+.score-row-name { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 1.25rem; font-weight: 900; line-height: 1.15; overflow-wrap: break-word; }
+.score-row-crown { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
+.score-row-players { margin-top: 0.125rem; font-size: 0.9375rem; font-weight: 600; opacity: 0.75; overflow-wrap: break-word; }
+.score-row-score { display: flex; align-items: baseline; gap: 0.25rem; flex-shrink: 0; font-size: 2rem; font-weight: 900; line-height: 1; }
+.score-row-unit { font-size: 0.875rem; font-weight: 700; opacity: 0.7; }
+[data-theme="party"] .score-row { border-color: transparent; }
+.score-row[data-leader] svg.score-row-crown { fill: hsl(var(--surface-ink)); color: hsl(var(--surface-ink)); }
+
 .shape-chip { width: 1.25rem; height: 1.25rem; fill: currentColor; }
 .shape-chip:nth-child(1) { color: hsl(var(--k-red)); }
 .shape-chip:nth-child(2) { color: hsl(var(--k-blue)); animation-delay: 0.1s; }

@@ -167,72 +167,43 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
         ))}
       </div>
 
-      {/* Leaderboard */}
-      <Card className="shadow-none">
-        <CardHeader className="p-5 pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-lg font-semibold tracking-tight">Standings</CardTitle>
-            </div>
-            <Trophy className="h-4 w-4 text-muted-foreground" />
-          </div>
-        </CardHeader>
-        <CardContent className="p-5 pt-0">
-          {teams.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">No teams registered yet</p>
-          ) : (
-            <div className="space-y-2">
-              {teams.map((team, index) => {
-                const teamMembers = getTeamMembers(team.id);
-                const isLeader = index === 0;
-                return (
-                  <div
-                    key={team.id}
-                    className={`relative flex items-center gap-4 overflow-hidden rounded-lg border px-4 py-3 transition-colors ${
-                      isLeader
-                        ? 'border-primary/25 bg-primary/10'
-                        : 'border-border bg-surface-2 hover:border-muted-foreground/30'
-                    }`}
-                  >
-                    {isLeader && <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />}
-                    <span
-                      className={`w-6 shrink-0 font-mono text-sm tabular ${isLeader ? 'text-primary' : 'text-muted-foreground'}`}
-                    >
-                      {String(index + 1).padStart(2, '0')}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <h3 className="truncate font-semibold tracking-tight">{team.name}</h3>
-                        {isLeader && <Crown className="h-4 w-4 shrink-0 text-primary" />}
-                      </div>
-                      {teamMembers.length > 0 && (
-                        <div className="mt-1.5 flex flex-wrap gap-1">
-                          {teamMembers.map(member => (
-                            <Badge 
-                              key={member.id}
-                              variant={member.name === team.captain ? "outline" : "secondary"}
-                              className={`text-xs font-normal ${member.name === team.captain ? "border-gold/30 bg-gold/15 text-gold" : ""}`}
-                            >
-                              {member.name === team.captain && <Crown className="h-3 w-3 mr-1" />}
-                              {member.name}
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className={`text-2xl font-semibold tracking-tight tabular sm:text-3xl ${isLeader ? 'text-primary' : 'text-foreground'}`}>
-                        {team.total_score}
+      {/* Leaderboard: scoreboard bars straight on the page, the leader in the loud colour */}
+      <section className="space-y-3">
+        <h2 className="section-title">Standings</h2>
+        {teams.length === 0 ? (
+          <p className="py-6 text-sm text-muted-foreground">No teams yet. Draft some on the Draft tab.</p>
+        ) : (
+          <ol className="space-y-2.5">
+            {teams.map((team, index) => {
+              const teamMembers = getTeamMembers(team.id);
+              const captain = teamMembers.find(m => m.name === team.captain);
+              const others = teamMembers.filter(m => m.name !== team.captain);
+              return (
+                <li key={team.id} className="score-row" data-leader={index === 0 || undefined}>
+                  <span className="score-row-rank tabular">{index + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="score-row-name">
+                      {team.name}
+                      {index === 0 && <Crown className="score-row-crown" aria-label="Leading" />}
+                    </h3>
+                    {teamMembers.length > 0 && (
+                      <p className="score-row-players">
+                        {captain && <span className="font-bold">{captain.name}</span>}
+                        {captain && others.length > 0 && ', '}
+                        {others.map(m => m.name).join(', ')}
                       </p>
-                      <p className="label">pts</p>
-                    </div>
+                    )}
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                  <span className="score-row-score tabular">
+                    {team.total_score}
+                    <span className="score-row-unit">pts</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
 
       {/* Activities Progress */}
       <Card className="shadow-none">
