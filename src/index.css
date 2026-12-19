@@ -546,6 +546,33 @@ All colors MUST be HSL.
   box-shadow: 0 3px 0 hsl(var(--edge-purple));
 }
 
+/* Answer buttons: Kahoot tiles, a shape and a loud fill, pressed down on click. */
+.answer-btn {
+  --tone: var(--k-red);
+  --tone-edge: var(--k-red-edge);
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 3.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  background: hsl(var(--tone));
+  color: hsl(var(--paper));
+  font-size: 1rem;
+  font-weight: 800;
+  text-align: left;
+  box-shadow: 0 4px 0 hsl(var(--tone-edge));
+  transition: transform 0.08s ease-out, box-shadow 0.08s ease-out, filter 0.12s ease-out;
+}
+.answer-btn[data-tone="blue"] { --tone: var(--k-blue); --tone-edge: 213 83% 26%; }
+.answer-btn[data-tone="yellow"] { --tone: var(--k-yellow); --tone-edge: 40 100% 26%; }
+.answer-btn[data-tone="green"] { --tone: var(--k-green); --tone-edge: 107 84% 17%; }
+.answer-btn:hover { filter: brightness(1.08); }
+.answer-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 hsl(var(--tone-edge)); }
+.answer-btn:focus-visible { outline: 3px solid hsl(var(--ring)); outline-offset: 2px; }
+.answer-btn-shape { width: 1.5rem; height: 1.5rem; flex-shrink: 0; }
+@media (prefers-reduced-motion: reduce) { .answer-btn { transition: none; } }
+
 .shape-chip { width: 1.25rem; height: 1.25rem; fill: currentColor; }
 .shape-chip:nth-child(1) { color: hsl(var(--k-red)); }
 .shape-chip:nth-child(2) { color: hsl(var(--k-blue)); animation-delay: 0.1s; }

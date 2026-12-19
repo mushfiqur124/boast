@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowUp, RotateCcw, Trash2 } from 'lucide-react';
 import { KdMark } from '@/components/KdMark';
+import { AnswerShape } from '@/components/trivia/AnswerShape';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ChatMessage, ChatResponse } from '@/lib/ai';
@@ -291,15 +292,16 @@ const AnalystChat = ({ competitionId, className }: AnalystChatProps) => {
               </p>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
-              {SUGGESTIONS.map(s => (
+              {SUGGESTIONS.map((s, i) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => send(s)}
-                  className="group flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3.5 py-2.5 text-left text-sm transition-colors hover:border-primary/30 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="answer-btn"
+                  data-tone={(['red', 'blue', 'yellow', 'green'] as const)[i % 4]}
                 >
+                  <AnswerShape index={i % 4} className="answer-btn-shape" />
                   <span>{s}</span>
-                  <ArrowUp className="h-4 w-4 shrink-0 rotate-45 text-muted-foreground transition-colors group-hover:text-primary" />
                 </button>
               ))}
             </div>
