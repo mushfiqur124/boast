@@ -87,7 +87,7 @@ function mapError(error: unknown): never {
   if (error instanceof Error && /timed? ?out|abort|ContinuationInterrupted/i.test(`${error.name} ${message}`)) {
     throw new HttpError(504, 'The AI took too long to answer. Try again.');
   }
-  console.error('gemini request failed', status ?? '', error instanceof Error ? error.name : typeof error);
+  console.error('gemini request failed', status ?? '', describeError(error));
   throw new HttpError(502, `Gemini API error${status ? ` (${status})` : ''}. Try again.`);
 }
 
@@ -149,4 +149,19 @@ export async function generateJson(options: GenerateOptions & { schema: Record<s
     throw new HttpError(502, 'The AI returned malformed output. Try again.');
   }
   return { data: stripEmojiDeep(data), model };
+}
+
+/** Error chain summary for logs, with the API key redacted. */
+function describeError(error: unknown): string {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  const parts: string[] = [];
+  let e: unknown = error;
+  for (let i = 0; e && i < 4; i++) {
+    const err = e as { name?: string; message?: string; code?: string; errno?: unknown; syscall?: string; cause?: unknown };
+    parts.push([err.name, err.code, err.syscall, err.message?.slice(0, 200)].filter(Boolean).join(' '));
+    e = err.cause;
+  }
+  let out = parts.join(' <- ');
+  if (key) out = out.split(key).join('[redacted]');
+  return out;
 }
