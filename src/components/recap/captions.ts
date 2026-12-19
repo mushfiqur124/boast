@@ -64,12 +64,23 @@ const LINES: Record<SceneId, string[]> = {
 /** "Hammers'" / "Alex's". */
 export const possessive = (name: string) => (/s$/i.test(name.trim()) ? `${name}'` : `${name}'s`);
 
+/**
+ * Who the line talks about. Individual recaps star two players, even when a head-to-head
+ * headlines the teams (winnerLabel "Big Dawgs", hero "Marcus"): the line roasts the people on
+ * screen. Team recaps (and team scenes) talk about the teams.
+ */
+function names(script: RecapScript) {
+  if (script.mode !== 'individual') return { w: script.winnerLabel, l: script.loserLabel };
+  return { w: script.heroes[0]?.name || script.winnerLabel, l: script.victims[0]?.name || script.loserLabel };
+}
+
 function fill(template: string, script: RecapScript) {
+  const { w, l } = names(script);
   return template
-    .split("{W}'s").join(possessive(script.winnerLabel))
-    .split("{L}'s").join(possessive(script.loserLabel))
-    .split('{W}').join(script.winnerLabel)
-    .split('{L}').join(script.loserLabel)
+    .split("{W}'s").join(possessive(w))
+    .split("{L}'s").join(possessive(l))
+    .split('{W}').join(w)
+    .split('{L}').join(l)
     .split('{A}').join(script.activityName)
     .split('{M}').join(script.margin ?? 'easily');
 }

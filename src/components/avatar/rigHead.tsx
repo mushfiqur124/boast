@@ -447,26 +447,56 @@ interface LidState {
   bottom: number;
 }
 
+type EyeMode = 'open' | 'x' | 'arc' | 'squeeze';
+
+/** Closed-eye shapes: ^ arcs for laughing / beaming / winking, >< for crying, X for KO. */
+function eyeMode(ctx: RigCtx, side: 'l' | 'r'): EyeMode {
+  switch (ctx.expression) {
+    case 'ko':
+      return 'x';
+    case 'laugh':
+      return 'arc';
+    case 'cry':
+      return 'squeeze';
+    case 'wink':
+      return side === 'l' ? 'arc' : 'open';
+    case 'happy':
+      return ctx.quirk.smile === 1 ? 'arc' : 'open';
+    default:
+      return 'open';
+  }
+}
+
 function lids(ctx: RigCtx, side: 'l' | 'r'): LidState {
   const base = ctx.t.eyes === 'hooded' ? 0.36 : ctx.t.eyes === 'tired' ? 0.3 : 0;
   switch (ctx.expression) {
     case 'happy':
-      return { outer: base * 0.6, inner: base * 0.6, bottom: 0.36 };
+      return { outer: base * 0.6, inner: base * 0.6, bottom: ctx.quirk.smile === 2 ? 0.28 : 0.36 };
+    case 'wink':
+      return { outer: base * 0.5, inner: base * 0.5, bottom: 0.34 };
     case 'smug':
       return side === 'r' ? { outer: 0.5, inner: 0.44, bottom: 0.14 } : { outer: 0.46, inner: 0.4, bottom: 0.14 };
     case 'angry':
       return { outer: Math.max(base, 0.12), inner: Math.max(base + 0.1, 0.5), bottom: 0.12 };
+    case 'determined':
+      return { outer: Math.max(base, 0.3), inner: Math.max(base, 0.34), bottom: 0.3 };
     case 'sad':
       return { outer: Math.max(base, 0.46), inner: Math.max(base * 0.6, 0.16), bottom: 0 };
     case 'shocked':
+    case 'nervous':
       return { outer: 0, inner: 0, bottom: 0 };
+    case 'neutral':
+      // Resting variants: 2 is deadpan (heavy lids), 5 has smiling eyes.
+      if (ctx.rest === 2) return { outer: Math.max(base, 0.32), inner: Math.max(base, 0.3), bottom: 0.06 };
+      if (ctx.rest === 5) return { outer: base * 0.8, inner: base * 0.8, bottom: 0.2 };
+      return { outer: base, inner: base, bottom: 0 };
     default:
       return { outer: base, inner: base, bottom: 0 };
   }
 }
 
 function eyeDims(ctx: RigCtx): { rx: number; ry: number } {
-  const scale = ctx.expression === 'shocked' ? 1.14 : 1;
+  const scale = (ctx.expression === 'shocked' ? 1.14 : ctx.expression === 'nervous' ? 1.1 : 1) * ctx.quirk.eyeScale;
   switch (ctx.t.eyes) {
     case 'wide':
       return { rx: 9 * scale, ry: 10.5 * scale };
@@ -486,13 +516,49 @@ function scleraPath(ctx: RigCtx, cx: number, cy: number, rx: number, ry: number)
   return `M${cx - rx} ${cy}A${rx} ${ry} 0 1 0 ${cx + rx} ${cy}A${rx} ${ry} 0 1 0 ${cx - rx} ${cy}Z`;
 }
 
+/** Gaze offset [x, y] of the pupils, per expression (and per person at rest). */
+function gaze(ctx: RigCtx): [number, number] {
+  switch (ctx.expression) {
+    case 'smug':
+      return [3.2, 1.2];
+    case 'shocked':
+      return [0.6, 0.6];
+    case 'sad':
+      return [1.6, 2.2];
+    case 'determined':
+      return [0.8, -0.2];
+    case 'nervous':
+      return [-2.4, 0.2];
+    case 'neutral':
+      // Straight, side-eye, up, down, glance away, soft.
+      return [
+        [[1.6, 0.6], [3, 0.4], [0.4, -0.8], [2, 1.6], [-1.8, 0.2], [1, 0.8]][ctx.rest]?.[0] ?? 1.6,
+        [[1.6, 0.6], [3, 0.4], [0.4, -0.8], [2, 1.6], [-1.8, 0.2], [1, 0.8]][ctx.rest]?.[1] ?? 0.6,
+      ];
+    default:
+      return [1.6, 0.6];
+  }
+}
+
 function Eye({ ctx, side }: { ctx: RigCtx; side: 'l' | 'r' }) {
   const cx = side === 'l' ? 86 : 114;
   const cy = 80;
-  if (ctx.expression === 'ko') {
+  const mode = eyeMode(ctx, side);
+  if (mode === 'x') {
+    return <Lines d={`M${cx - 6} ${cy - 6}L${cx + 6} ${cy + 6}M${cx + 6} ${cy - 6}L${cx - 6} ${cy + 6}`} color={INK} w={3.4} />;
+  }
+  if (mode === 'arc') {
+    const w = 7.5 * ctx.quirk.eyeScale;
     return (
-      <Lines d={`M${cx - 6} ${cy - 6}L${cx + 6} ${cy + 6}M${cx + 6} ${cy - 6}L${cx - 6} ${cy + 6}`} color={INK} w={3.4} />
+      <>
+        <Lines d={`M${cx - w} ${cy + 3}Q${cx} ${cy - 7} ${cx + w} ${cy + 3}`} color={INK} w={3.4} />
+        {ctx.t.eyes === 'lashes' && <Lines d={side === 'l' ? `M${cx - w + 1} ${cy + 1}l-4 -2` : `M${cx + w - 1} ${cy + 1}l4 -2`} color={INK} w={2} />}
+      </>
     );
+  }
+  if (mode === 'squeeze') {
+    const k = side === 'l' ? 1 : -1;
+    return <Lines d={`M${cx - 6 * k} ${cy - 5}L${cx + 5 * k} ${cy}L${cx - 6 * k} ${cy + 5}`} color={INK} w={3.4} />;
   }
   const { rx, ry } = eyeDims(ctx);
   const d = scleraPath(ctx, cx, cy, rx, ry);
@@ -502,17 +568,12 @@ function Eye({ ctx, side }: { ctx: RigCtx; side: 'l' | 'r' }) {
   const innerX = side === 'l' ? cx + rx + 3 : cx - rx - 3;
   const topY = cy - ry - 4;
   const yAt = (cover: number) => cy - ry + 2 * ry * cover;
-  // Resting gaze varies a little per person (straight, side-eye, up, down) so a roster of
-  // avatars doesn't stare the same way.
-  const restLook = [1.6, 3, 0.4, 2][ctx.rest] ?? 1.6;
-  const restLookY = [0.6, 0.4, -0.8, 1.6][ctx.rest] ?? 0.6;
-  const neutral = ctx.expression === 'neutral';
-  const look = ctx.expression === 'smug' ? 3.2 : ctx.expression === 'shocked' ? 0.6 : neutral ? restLook : 1.6;
-  const lookY = ctx.expression === 'sad' ? 2.2 : ctx.expression === 'smug' ? 1.2 : neutral ? restLookY : 0.6;
-  const shocked = ctx.expression === 'shocked';
+  const [look, lookY] = gaze(ctx);
+  // Shocked and nervous get tiny pinprick pupils with no iris.
+  const pinprick = ctx.expression === 'shocked' || ctx.expression === 'nervous';
   // Iris + pupil + catchlight, so eyes read as eyes and not as rings.
-  const ir = shocked ? 2.6 : ctx.t.eyes === 'wide' ? 5 : ctx.t.eyes === 'almond' ? 4.6 : 4.4;
-  const pr = shocked ? 1.9 : ir * 0.55;
+  const ir = pinprick ? 2.6 : ctx.t.eyes === 'wide' ? 5 : ctx.t.eyes === 'almond' ? 4.6 : 4.4;
+  const pr = pinprick ? (ctx.expression === 'nervous' ? 1.6 : 1.9) : ir * 0.55;
   const yB = cy + ry - 2 * ry * l.bottom;
   return (
     <g>
@@ -521,9 +582,9 @@ function Eye({ ctx, side }: { ctx: RigCtx; side: 'l' | 'r' }) {
       </clipPath>
       <g clipPath={`url(#${clip})`}>
         <path d={d} fill={SCLERA} />
-        {!shocked && <circle cx={cx + look} cy={cy + lookY} r={ir} fill={IRIS} />}
+        {!pinprick && <circle cx={cx + look} cy={cy + lookY} r={ir} fill={IRIS} />}
         <circle cx={cx + look} cy={cy + lookY} r={pr} fill={INK} />
-        {!shocked && <circle cx={cx + look - ir * 0.38} cy={cy + lookY - ir * 0.42} r={Math.max(0.9, ir * 0.26)} fill="#ffffff" />}
+        {!pinprick && <circle cx={cx + look - ir * 0.38} cy={cy + lookY - ir * 0.42} r={Math.max(0.9, ir * 0.26)} fill="#ffffff" />}
         {l.outer + l.inner > 0.02 && (
           <>
             <path d={`M${outerX} ${topY}L${innerX} ${topY}L${innerX} ${yAt(l.inner)}L${outerX} ${yAt(l.outer)}Z`} fill={ctx.skin} />
@@ -560,20 +621,35 @@ const BROW_SHAPE: Record<RigCtx['t']['brows'], { d: string; w: number; fill?: bo
 };
 
 /** [rotation, dy] for the left brow; the right brow mirrors it. */
-function browMotion(e: Expression, side: 'l' | 'r'): [number, number] {
-  switch (e) {
+function browMotion(ctx: RigCtx, side: 'l' | 'r'): [number, number] {
+  switch (ctx.expression) {
     case 'happy':
       return [-4, -2];
+    case 'laugh':
+      return [-8, -5];
+    case 'wink':
+      return side === 'l' ? [7, 2.5] : [-8, -5];
     case 'smug':
       return side === 'r' ? [-10, -5] : [6, 1];
     case 'angry':
       return [17, 2.5];
+    case 'determined':
+      return [9, 4.5];
     case 'shocked':
       return [-6, -6];
+    case 'nervous':
+      return [-13, -5];
     case 'sad':
       return [-15, -1];
+    case 'cry':
+      return [-19, 0];
     case 'ko':
       return [-10, -4];
+    case 'neutral':
+      // Deadpan brows sit low; the curious face raises one.
+      if (ctx.rest === 2) return [3, 1.5];
+      if (ctx.rest === 4) return side === 'r' ? [-9, -4] : [2, 0.5];
+      return [0, 0];
     default:
       return [0, 0];
   }
@@ -581,7 +657,9 @@ function browMotion(e: Expression, side: 'l' | 'r'): [number, number] {
 
 function Brow({ ctx, side }: { ctx: RigCtx; side: 'l' | 'r' }) {
   const shape = BROW_SHAPE[ctx.t.brows];
-  const [rot, dy] = browMotion(ctx.expression, side);
+  const [rot0, dy0] = browMotion(ctx, side);
+  const rot = rot0 + ctx.quirk.browTilt;
+  const dy = dy0 + (side === 'l' ? ctx.quirk.browL : ctx.quirk.browR);
   const edge = ctx.featureEdge;
   const art = shape.fill ? (
     <>
@@ -594,7 +672,7 @@ function Brow({ ctx, side }: { ctx: RigCtx; side: 'l' | 'r' }) {
       <path d={shape.d} fill="none" stroke={ctx.brow} strokeWidth={shape.w} strokeLinecap="round" />
     </>
   );
-  const moved = <g transform={`translate(0 ${dy}) rotate(${rot} 86 66)`}>{art}</g>;
+  const moved = <g transform={`translate(0 ${dy.toFixed(2)}) rotate(${rot.toFixed(2)} 86 66)`}>{art}</g>;
   return side === 'l' ? moved : <g transform="matrix(-1 0 0 1 200 0)">{moved}</g>;
 }
 
@@ -629,26 +707,58 @@ function NoseArt({ ctx }: { ctx: RigCtx }) {
   }
 }
 
+/** An open mouth: dark fill, optional top-teeth strip and tongue, clipped to the shape. */
+function OpenMouth({ ctx, d, teeth, tongue, name = 'mouth' }: { ctx: RigCtx; d: string; teeth?: number; tongue?: [number, number, number, number]; name?: string }) {
+  const clip = svgId(ctx.uid, name);
+  return (
+    <>
+      <clipPath id={clip}><path d={d} /></clipPath>
+      <path d={d} fill={MOUTH_DARK} />
+      <g clipPath={`url(#${clip})`}>
+        {teeth !== undefined && <path d={`M78 96L124 96L124 ${teeth}Q101 ${teeth + 3} 78 ${teeth}Z`} fill="#ffffff" />}
+        {tongue && <ellipse cx={tongue[0]} cy={tongue[1]} rx={tongue[2]} ry={tongue[3]} fill={TONGUE} />}
+      </g>
+      <path d={d} fill="none" stroke={INK} strokeWidth={2.6} strokeLinejoin="round" />
+    </>
+  );
+}
+
+/** Teeth showing with closed jaws (grin / grimace): white shape, tooth lines, outline. */
+function Teeth({ d, mid, xs }: { d: string; mid: string; xs: [number, number, number][] }) {
+  return (
+    <>
+      <path d={d} fill="#ffffff" />
+      <path d={mid + xs.map(([x, y0, y1]) => `M${x} ${y0}L${x} ${y1}`).join('')} fill="none" stroke={INK} strokeWidth={1.4} strokeLinecap="round" />
+      <path d={d} fill="none" stroke={INK} strokeWidth={2.6} strokeLinejoin="round" />
+    </>
+  );
+}
+
 function MouthArt({ ctx }: { ctx: RigCtx }) {
   const line = { fill: 'none', stroke: INK, strokeWidth: 2.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  const clip = svgId(ctx.uid, 'mouth');
   let art: ReactNode;
   switch (ctx.expression) {
-    case 'happy': {
-      const d = 'M87 104Q101 108 115 104Q114 120 101 121Q88 120 87 104Z';
-      art = (
-        <>
-          <clipPath id={clip}><path d={d} /></clipPath>
-          <path d={d} fill={MOUTH_DARK} />
-          <g clipPath={`url(#${clip})`}>
-            <path d="M80 100L122 100L122 109Q101 112 80 109Z" fill="#ffffff" />
-            <ellipse cx={101} cy={121} rx={9} ry={5} fill={TONGUE} />
-          </g>
-          <path d={d} fill="none" stroke={INK} strokeWidth={2.6} strokeLinejoin="round" />
-        </>
-      );
+    case 'happy':
+      if (ctx.quirk.smile === 1) {
+        // Closed-mouth beam with dimples (eyes are shut arcs).
+        art = (
+          <>
+            <path d="M86 104Q101 120 116 104" {...line} strokeWidth={3.2} />
+            <path d="M84 101.5Q86.5 104 85.5 107M118 101.5Q115.5 104 116.5 107" {...line} strokeWidth={2} />
+          </>
+        );
+      } else if (ctx.quirk.smile === 2) {
+        art = <Teeth d="M85 104Q101 107 117 104Q115 117 101 118Q87 117 85 104Z" mid="M86.5 109.5Q101 112.5 115.5 109.5" xs={[[93, 106, 116], [101, 106.5, 117.5], [109, 106, 116]]} />;
+      } else {
+        art = <OpenMouth ctx={ctx} d="M87 104Q101 108 115 104Q114 120 101 121Q88 120 87 104Z" teeth={109} tongue={[101, 121, 9, 5]} />;
+      }
       break;
-    }
+    case 'laugh':
+      art = <OpenMouth ctx={ctx} d="M83 101Q101 106 119 101Q119 124 101 128Q83 124 83 101Z" teeth={107} tongue={[101, 127, 12, 7]} />;
+      break;
+    case 'wink':
+      art = <OpenMouth ctx={ctx} d="M88 106Q102 110 115 102Q115 115 104 117.5Q92 117.5 88 106Z" teeth={110} tongue={[105, 119, 7, 4]} />;
+      break;
     case 'smug':
       art = (
         <>
@@ -657,31 +767,34 @@ function MouthArt({ ctx }: { ctx: RigCtx }) {
         </>
       );
       break;
-    case 'angry': {
-      const d = 'M88 106Q101 102 114 106L113 115Q101 112 89 115Z';
+    case 'angry':
+      art = <Teeth d="M88 106Q101 102 114 106L113 115Q101 112 89 115Z" mid="M89 110.5Q101 107.5 113.5 110.5" xs={[[95, 104.5, 114], [101, 103.5, 113], [107, 104.5, 114]]} />;
+      break;
+    case 'nervous':
+      art = (
+        <Teeth
+          d="M86 106Q101 103 116 106Q117 111 115 115Q101 118 87 115Q85 111 86 106Z"
+          mid="M86 110.5Q93 108.5 101 110.5Q109 112.5 116 110.5"
+          xs={[[92, 105, 116], [97, 104.5, 116.5], [102, 104.5, 117], [107, 104.5, 116.5], [112, 105, 116]]}
+        />
+      );
+      break;
+    case 'determined':
       art = (
         <>
-          <path d={d} fill="#ffffff" />
-          <path d="M89 110.5Q101 107.5 113.5 110.5M95 104.5L95 114M101 103.5L101 113M107 104.5L107 114" fill="none" stroke={INK} strokeWidth={1.4} />
-          <path d={d} fill="none" stroke={INK} strokeWidth={2.6} strokeLinejoin="round" />
+          <path d="M89 112.5Q92 109.5 101 109.5Q110 109.5 113 112.5" {...line} strokeWidth={3.2} />
+          <path d="M96 115.5Q101 117 106 115.5" {...line} strokeWidth={1.8} />
         </>
       );
       break;
-    }
-    case 'shocked': {
-      const d = 'M101 103C108 103 110 109 109 115C108 122 94 122 93 115C92 109 94 103 101 103Z';
-      art = (
-        <>
-          <clipPath id={clip}><path d={d} /></clipPath>
-          <path d={d} fill={MOUTH_DARK} />
-          <g clipPath={`url(#${clip})`}><ellipse cx={101} cy={121} rx={7} ry={4.5} fill={TONGUE} /></g>
-          <path d={d} fill="none" stroke={INK} strokeWidth={2.6} />
-        </>
-      );
+    case 'shocked':
+      art = <OpenMouth ctx={ctx} d="M101 103C108 103 110 109 109 115C108 122 94 122 93 115C92 109 94 103 101 103Z" tongue={[101, 121, 7, 4.5]} />;
       break;
-    }
     case 'sad':
       art = <path d="M90 113Q101 105 112 113" {...line} />;
+      break;
+    case 'cry':
+      art = <OpenMouth ctx={ctx} d="M86 118Q87 104 101 104Q115 104 116 118Q109 114.5 101 115.5Q93 114.5 86 118Z" tongue={[101, 118, 8, 4]} />;
       break;
     case 'ko': {
       const d = 'M89 107Q95 103 101 107Q107 103 113 107Q114 115 101 116Q88 115 89 107Z';
@@ -695,24 +808,21 @@ function MouthArt({ ctx }: { ctx: RigCtx }) {
       break;
     }
     default:
-      // Resting face, varied per person: flat, lopsided half-smile, unimpressed, closed grin.
+      // Resting face, varied per person: slight smile, lopsided half-smile, deadpan, closed grin,
+      // curious little "o", soft open smile.
       if (ctx.rest === 1) art = <path d="M91 109Q100 112 109 107Q111 105.5 112.5 106" {...line} />;
       else if (ctx.rest === 2) art = <path d="M93 110.5L109 109.5" {...line} />;
-      else if (ctx.rest === 3) {
-        const d = 'M90 107Q101 110 112 106Q110 114 101 114.5Q92 114 90 107Z';
-        art = (
-          <>
-            <path d={d} fill="#ffffff" />
-            <path d="M91 109.5Q101 112 111 108.5" fill="none" stroke={INK} strokeWidth={1.3} />
-            <path d={d} fill="none" stroke={INK} strokeWidth={2.4} strokeLinejoin="round" />
-          </>
-        );
-      } else art = <path d="M92 109Q101 111.5 110 108" {...line} />;
+      else if (ctx.rest === 3) art = <Teeth d="M90 107Q101 110 112 106Q110 114 101 114.5Q92 114 90 107Z" mid="M91 109.5Q101 112 111 108.5" xs={[]} />;
+      else if (ctx.rest === 4) art = <ellipse cx={102} cy={110} rx={3.4} ry={2.8} fill={MOUTH_DARK} stroke={INK} strokeWidth={2.4} />;
+      else if (ctx.rest === 5) art = <OpenMouth ctx={ctx} d="M92 107Q101 110 110 107Q108.5 115 101 115.5Q93.5 115 92 107Z" tongue={[101, 115.5, 5, 3]} />;
+      else art = <path d="M92 109Q101 111.5 110 108" {...line} />;
   }
+  const { mouthW, mouthX } = ctx.quirk;
+  const fitMouth = `translate(${(100 + mouthX).toFixed(2)} 108) scale(${mouthW.toFixed(3)} 1) translate(-100 -108)`;
   return (
     <>
-      {art}
-      {ctx.t.accessory === 'toothpick' && ctx.expression !== 'ko' && ctx.expression !== 'shocked' && (
+      <g transform={fitMouth}>{art}</g>
+      {ctx.t.accessory === 'toothpick' && ctx.expression !== 'ko' && ctx.expression !== 'shocked' && ctx.expression !== 'laugh' && ctx.expression !== 'cry' && (
         <>
           <path d="M108 108L125 100" stroke={INK} strokeWidth={4.2} strokeLinecap="round" />
           <path d="M108 108L125 100" stroke="#e7c98d" strokeWidth={1.8} strokeLinecap="round" />
@@ -722,6 +832,20 @@ function MouthArt({ ctx }: { ctx: RigCtx }) {
   );
 }
 const shadeTongue = '#a8404e';
+
+/** Rosy cheeks for the warm expressions. Drawn under the features. */
+function Blush({ ctx }: { ctx: RigCtx }) {
+  const warm = ctx.expression === 'happy' || ctx.expression === 'laugh' || ctx.expression === 'wink' || (ctx.expression === 'neutral' && ctx.rest === 5);
+  if (!warm) return null;
+  const dx = ctx.face.half - 14;
+  const fill = mix(ctx.skin, '#ff4f7b', 0.42);
+  return (
+    <>
+      <ellipse cx={100 - dx} cy={98} rx={6.5} ry={3.6} fill={fill} opacity={0.6} />
+      <ellipse cx={100 + dx} cy={98} rx={6.5} ry={3.6} fill={fill} opacity={0.6} />
+    </>
+  );
+}
 
 function FacialHairArt({ ctx }: { ctx: RigCtx }) {
   const h = ctx.hair;
@@ -871,7 +995,21 @@ function FxArt({ ctx }: { ctx: RigCtx }) {
         </>
       );
     case 'shocked':
+    case 'nervous':
       return <path d="M138 50Q145 60 141 65Q137 69 133 65Q130 60 138 50Z" fill="#8fd6ff" stroke={INK} strokeWidth={2} strokeLinejoin="round" />;
+    case 'cry': {
+      // A tear stream down each cheek from the outer corner of the shut eyes.
+      const stream = (x: number, k: number) =>
+        `M${x} 86Q${x - k * 1.5} 98 ${x - k * 0.5} 112Q${x + k * 0.5} 117 ${x + k * 3.5} 115Q${x + k * 5} 100 ${x + k * 4} 86Z`;
+      return (
+        <>
+          <path d={stream(78, -1)} fill="#8fd6ff" stroke={INK} strokeWidth={1.8} strokeLinejoin="round" />
+          <path d={stream(122, 1)} fill="#8fd6ff" stroke={INK} strokeWidth={1.8} strokeLinejoin="round" />
+        </>
+      );
+    }
+    case 'laugh':
+      return <Lines d="M58 62L52 58M57 72L50 72M142 62L148 58M143 72L150 72" color={INK} w={2.4} />;
     case 'angry':
       return <Lines d="M124 40Q128 44 132 40M124 46Q128 42 132 46M126 38Q130 43 126 48M130 38Q126 43 130 48" color="#e21b3c" w={2.4} />;
     case 'sad':
@@ -904,6 +1042,7 @@ export function HeadArt({ ctx }: { ctx: RigCtx }) {
       <EarArt ctx={ctx} />
       <path d={ctx.face.path} fill={ctx.skin} stroke={INK} strokeWidth={BODY_STROKE} strokeLinejoin="round" />
       <Part ctx={ctx} name="face">
+        <Blush ctx={ctx} />
         <Part ctx={ctx} name="eye-l"><Eye ctx={ctx} side="l" /></Part>
         <Part ctx={ctx} name="eye-r"><Eye ctx={ctx} side="r" /></Part>
         <Part ctx={ctx} name="facial-hair"><g transform={fitBeard(ctx)}><FacialHairArt ctx={ctx} /></g></Part>

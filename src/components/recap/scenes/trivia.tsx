@@ -3,7 +3,7 @@
 import { Drop, INK, P, Puff, QMark, Spotlight } from '../art';
 import { EASE } from '../director';
 import type { SceneDef } from '../sceneKit';
-import { FLOOR, crowdReact, duelIntro, duelLayout } from './common';
+import { FLOOR, crowdReact, duelIntro, duelLayout, pickV } from './common';
 
 const PODIUM_Y = 452;
 const HERO_X = 230;
@@ -31,6 +31,8 @@ export const trivia: SceneDef = {
   title: () => 'Final Question',
   // Between the question board (ends ~world y 215) and the contestants' heads.
   titleAt: { wy: 238, size: 0.1 },
+  // The question board is part of the gag: keep it in frame above the contestants.
+  focus: { x0: 80, x1: 640, y0: 14, y1: 600 },
   backdrop: { wall: '#1c0d45', floor: '#2b1466', floorY: FLOOR - 20 },
   layout: script =>
     duelLayout(script, {
@@ -120,12 +122,12 @@ export const trivia: SceneDef = {
       <Podium x={VICTIM_X - 30} color={script.victims[0]?.color ?? '#e21b3c'} buzzer="buzzerV" />
     </g>
   ),
-  impacts: () => [
+  impacts: script => [
     { id: 'think', text: 'thinking...', color: '#ffffff', burst: null, x: 72, y: 30, wy: 244, size: 0.055, rot: 4 },
-    { id: 'bzz', text: 'BZZZT!', color: '#ffffff', burst: '#e21b3c', x: 38, y: 42, size: 0.16, rot: -8 },
+    { id: 'bzz', text: pickV(script, 'bzz', ['BZZZT!', 'DING!', 'BWAMP!']), color: '#ffffff', burst: '#e21b3c', x: 38, y: 42, size: 0.16, rot: -8 },
     { id: 'correct', text: 'CORRECT', color: '#ffffff', burst: '#26890c', x: 50, y: 22, wy: 236, size: 0.11, rot: -3 },
     { id: 'pop', text: 'POP', color: '#ffd23f', burst: null, x: 66, y: 34, wy: 244, size: 0.15, rot: 10 },
-    { id: 'moon', text: 'hee-hee', color: '#ffffff', burst: null, x: 26, y: 30, wy: 244, size: 0.07, rot: -8 },
+    { id: 'moon', text: pickV(script, 'moon', ['hee-hee', 'too smart', 'bye bye']), color: '#ffffff', burst: null, x: 26, y: 30, wy: 244, size: 0.07, rot: -8 },
   ],
   play: c => {
     duelIntro(c, 1200);
@@ -151,7 +153,7 @@ export const trivia: SceneDef = {
     // Hero raises a hand... and smashes the buzzer.
     const UP = 2700;
     c.rot('hero', { 'arm-r-upper': -175, 'arm-r-lower': -10, torso: -6, head: -10 }, UP, 400, EASE.out);
-    c.cam(UP + 200, 300, { s: 1.25, x: -80, y: -20 });
+    c.cam(UP + 200, 300, [{ s: 1.25, x: -80, y: -20 }, { s: 1.45, x: -110, y: 0 }, { s: 1.15, x: -50, y: -30 }][c.variant(3, 'cam')]);
     const SMASH = UP + 760;
     c.slowmo(SMASH - 60, SMASH + 360, 0.22);
     c.rot('hero', { 'arm-r-upper': -48, 'arm-r-lower': -40, torso: 22, head: 10 }, SMASH - 110, 110, EASE.in);
@@ -204,5 +206,6 @@ export const trivia: SceneDef = {
     c.rot('hero', { 'leg-l-upper': 0, 'leg-r-upper': 0, 'leg-l-lower': 0, 'leg-r-lower': 0, 'foot-l': 0, 'foot-r': 0 }, M + 2000, 200);
     c.pose('hero', 'point', M + 2100, 260, EASE.back);
     c.expr('hero', 'smug', M + 2100);
+    c.wrap(M + 2450);
   },
 };

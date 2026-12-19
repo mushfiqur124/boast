@@ -3,26 +3,40 @@
 // Last place faceplants first; the winner holds on alone, then pops up and flexes over the pile.
 import { Drop, INK, P } from '../art';
 import { EASE } from '../director';
-import { WORLD, type ActorSpec, type SceneDef } from '../sceneKit';
+import { WORLD, celebrate, type ActorSpec, type SceneDef } from '../sceneKit';
 import type { RecapScript } from '../types';
 import { pick } from './common';
 
-const H = 196;
 /** Plank lean (deg, clockwise = head toward the facing side). */
 const LEAN = 64;
 
-/** Spots by finishing place: two staggered columns so every body is clear of the others. */
+/** Body height: big enough to read on a phone; a full field of five gets a little smaller. */
+const heightFor = (n: number) => (n <= 3 ? 270 : 236);
+
+/**
+ * Spots by finishing place: rows on the mat, the winner in the front row (they stand up and
+ * flex at the end), later places further back. Rows alternate a little left and right so every
+ * head stays clear of the row in front. The pack is centred under the clock.
+ */
 function slots(n: number) {
-  // Feet x and floor for each place (bodies reach ~0.9*H forward when down).
-  const spots = [
-    { x: 150, floor: 612 },
-    { x: 410, floor: 590 },
-    { x: 120, floor: 540 },
-    { x: 390, floor: 520 },
-    { x: 260, floor: 474 },
-  ];
-  return Array.from({ length: n }, (_, place) => ({ ...spots[place], z: 10 - place }));
+  const h = heightFor(n);
+  const front = 616;
+  const step = n > 1 ? Math.min(64, 190 / (n - 1)) : 0;
+  const feet = 360 - 0.42 * h - 20;
+  return Array.from({ length: n }, (_, place) => ({ x: feet + (place % 2 ? 44 : 0), floor: front - place * step, z: 10 - place, h }));
 }
+
+/** Mat and framing hug the pack. */
+function packBox(n: number) {
+  const pos = slots(n);
+  const h = pos[0].h;
+  const x0 = Math.min(...pos.map(p => p.x)) - 0.12 * h;
+  const x1 = Math.max(...pos.map(p => p.x)) + 0.92 * h;
+  const yBack = Math.min(...pos.map(p => p.floor));
+  return { x0, x1, yBack, h };
+}
+
+const fieldSize = (script: RecapScript) => Math.min(5, script.field.length >= 2 ? script.field.length : 2);
 
 /** Clock frames shown over the hold. */
 const FRAMES = 6;
@@ -48,10 +62,24 @@ function plankClock(script: RecapScript): string[] {
   return Array.from({ length: FRAMES }, (_, i) => mss((total * (i + 1)) / FRAMES));
 }
 
+function PlankMat({ n }: { n: number }) {
+  const b = packBox(n);
+  const y0 = Math.max(452, b.yBack - 34);
+  return <rect x={b.x0 - 24} y={y0} width={b.x1 - b.x0 + 48} height={632 - y0} rx={10} fill="#2b8a6e" stroke={INK} strokeWidth={3} />;
+}
+
 export const plank: SceneDef = {
   id: 'plank',
   title: () => 'The Plank-Off',
+  titleAt: { wy: 292 },
   backdrop: { wall: '#3d4f7a', floor: '#9c6a3c', floorY: 440 },
+  // The clock above, the pack below: bodies lie flat, so the frame is wide and short.
+  focus: script => {
+    const b = packBox(fieldSize(script));
+    const cx = (b.x0 + b.x1) / 2;
+    const half = Math.max((b.x1 - b.x0) / 2, 200) + 16;
+    return { x0: cx - half, x1: cx + half, y0: 114, y1: 640 };
+  },
   layout: script => {
     const field = (script.field.length >= 2 ? script.field : [script.heroes[0], script.victims[0]]).slice(0, 5);
     const pos = slots(field.length);
@@ -60,7 +88,7 @@ export const plank: SceneDef = {
       actor,
       x: pos[i].x,
       floor: pos[i].floor,
-      h: H,
+      h: pos[i].h,
       facing: 'right',
       z: pos[i].z,
       // No name tags: they would tilt with the bodies. The plates up top name winner and loser.
@@ -85,7 +113,7 @@ export const plank: SceneDef = {
         <rect key={i} x={-1000 + i * 70} y={300} width={70} height={140} fill={i % 2 ? '#34446b' : '#2f3e63'} stroke="#26324f" strokeWidth={3} />
       ))}
       <rect x={-2000} y={292} width={4720} height={10} fill="#e21b3c" stroke={INK} strokeWidth={3} />
-      <g transform={`translate(${WORLD.w / 2} 150)`}>
+      <g transform={`translate(${WORLD.w / 2} 176)`}>
         <rect x={-120} y={-56} width={240} height={112} rx={16} fill="#111522" stroke={INK} strokeWidth={4} />
         <text x={0} y={-30} textAnchor="middle" fontSize={16} fontWeight={900} letterSpacing={4} fontFamily="Montserrat, system-ui, sans-serif" fill="#ffd23f">
           HOLD IT
@@ -104,15 +132,15 @@ export const plank: SceneDef = {
       {[470, 510, 560, 620].map(y => (
         <path key={y} d={`M-2000 ${y}L2720 ${y}`} stroke="#86592f" strokeWidth={3} />
       ))}
-      <rect x={110} y={452} width={500} height={170} rx={10} fill="#2b8a6e" stroke={INK} strokeWidth={3} opacity={1} />
+      <PlankMat n={fieldSize(script)} />
     </g>
   ),
   impacts: script => [
-    { id: 'go', text: 'PLANK!', color: '#ffd23f', burst: '#e21b3c', x: 50, y: 44, size: 0.12, rot: -6 },
-    { id: 'thud', text: 'FACEPLANT', color: '#ffffff', burst: '#8a4f22', x: 50, y: 44, size: 0.09, rot: 7 },
-    { id: 'shake', text: 'SHAKING', color: '#ffffff', burst: null, x: 78, y: 40, size: 0.07, rot: -4 },
-    { id: 'win', text: 'STILL UP', color: '#ffd23f', burst: '#26890c', x: 50, y: 44, size: 0.1, rot: -5 },
-    { id: 'taunt', text: pick(script.seed, ['WEAK CORE', 'TOO EASY', 'GET UP']), color: '#ffffff', burst: '#e21b3c', x: 78, y: 30, size: 0.08, rot: -8 },
+    { id: 'go', text: 'PLANK!', color: '#ffd23f', burst: '#e21b3c', x: 50, y: 44, wy: 292, size: 0.12, rot: -6 },
+    { id: 'thud', text: 'FACEPLANT', color: '#ffffff', burst: '#8a4f22', x: 50, y: 44, wy: 300, size: 0.09, rot: 7 },
+    { id: 'shake', text: 'SHAKING', color: '#ffffff', burst: null, x: 72, y: 40, wy: 296, size: 0.07, rot: -4 },
+    { id: 'win', text: 'STILL UP', color: '#ffd23f', burst: '#26890c', x: 50, y: 44, wy: 292, size: 0.1, rot: -5 },
+    { id: 'taunt', text: pick(script.seed, ['WEAK CORE', 'TOO EASY', 'GET UP']), color: '#ffffff', burst: '#e21b3c', x: 70, y: 30, wy: 296, size: 0.08, rot: -8 },
   ],
   play: c => {
     const keys = c.specs.map(s => s.key);
@@ -170,15 +198,14 @@ export const plank: SceneDef = {
     c.expr('hero', 'smug', ALONE);
     c.impact('win', ALONE + 100, 900);
     const UP = ALONE + 1000;
-    c.move('hero', { r: 0, y: -24 }, UP, 260, EASE.out);
+    c.move('hero', { r: 0, y: -24, x: 36 }, UP, 260, EASE.out);
     c.move('hero', { y: 0 }, UP + 260, 200, EASE.in);
-    c.pose('hero', 'flex', UP + 160, 300, EASE.back);
-    c.expr('hero', 'happy', UP + 160);
+    // Seeded celebration over the pile (flex, point and laugh, cheer, shrug...).
+    celebrate(c, 'hero', UP + 160);
     c.confetti(UP + 300);
     const T = UP + 700;
-    c.twKeys('hero', 'head', [{ r: 18 }, { r: -6 }], T, 420, { iterations: 3 });
-    c.hop('hero', [{ y: -10 }, { y: 0 }], T, 420, { iterations: 3, easing: EASE.inOut });
     c.impact('taunt', T + 100, 1100);
+    c.wrap(T + 1300);
   },
 };
 

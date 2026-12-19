@@ -7,7 +7,7 @@ import type { Expression, PartName } from '@/components/avatar/rigSpec';
 import { initialsOf } from '@/components/avatar/traits';
 import { BurstSvg, INK } from './art';
 import { Director } from './director';
-import { WORLD, createPlayCtx, type ActorHandle, type ActorSpec, type ImpactSpec, type SceneDef } from './sceneKit';
+import { DEFAULT_FOCUS, WORLD, createPlayCtx, type ActorHandle, type ActorSpec, type ImpactSpec, type SceneDef } from './sceneKit';
 import type { RecapScript } from './types';
 
 export interface SceneStageHandle {
@@ -30,6 +30,8 @@ interface SceneStageProps {
   still?: boolean;
   /** Preview: build the timeline but do not run the clock. */
   paused?: boolean;
+  /** Replay counter: each replay picks fresh seeded variations (camera, gags, celebration). */
+  variation?: number;
   onDone?: () => void;
 }
 
@@ -194,6 +196,15 @@ function Impact({ spec, unit, boxW, top, onFit }: { spec: ImpactSpec; unit: numb
   );
 }
 
+/**
+ * World y of an impact word. Words without `wy` give `y` as a % of the screen as it was tuned
+ * on a 1280x800 host screen (world fitted at scale ~1.03 under a 104 px header); this maps
+ * that to the same spot of the set.
+ */
+function impactWorldY(spec: ImpactSpec) {
+  return spec.wy ?? (spec.y * 8 - 104) / 1.025;
+}
+
 /** Where an impact word sits on screen once fitted (px), for overlap checks. */
 export interface ImpactRect {
   cx: number;
@@ -202,9 +213,11 @@ export interface ImpactRect {
 }
 
 export const SceneStage = forwardRef<SceneStageHandle, SceneStageProps>(function SceneStage(
-  { scene, script, insetTop = 0, insetBottom = 0, still = false, paused = false, onDone },
+  { scene, script: baseScript, insetTop = 0, insetBottom = 0, still = false, paused = false, variation = 0, onDone },
   ref,
 ) {
+  // Scenes pick their variations from the seed; a replay nudges it so it does not repeat.
+  const script = useMemo(() => (variation ? { ...baseScript, seed: (baseScript.seed + variation * 137) % 1000 } : baseScript), [baseScript, variation]);
   const host = useRef<HTMLDivElement>(null);
   const camRef = useRef<HTMLDivElement>(null);
   const shakeRef = useRef<HTMLDivElement>(null);
@@ -229,8 +242,14 @@ export const SceneStage = forwardRef<SceneStageHandle, SceneStageProps>(function
 
   // Fitted on-screen boxes of impact words (filled by <Impact> layout effects).
   const impactRects = useRef(new Map<string, ImpactRect>());
-  const geom = useRef({ top: 0, s: 1 });
-  const impactTop = (spec: ImpactSpec, h: number) => (spec.wy != null ? geom.current.top + spec.wy * geom.current.s : (spec.y / 100) * h);
+  const geom = useRef({ top: 0, s: 1, minY: 0, maxY: 0 });
+  // Every word sits on a spot of the set (world y), so it moves with the framing and stays by
+  // the action on any screen shape, kept inside the free area (never under the header).
+  const impactTop = (spec: ImpactSpec) => {
+    const g = geom.current;
+    const y = g.top + impactWorldY(spec) * g.s;
+    return Math.min(g.maxY, Math.max(g.minY, y));
+  };
   const onFit = useCallback((id: string, rect: ImpactRect) => impactRects.current.set(id, rect), []);
 
   const onReady = useCallback((key: string, handle: ActorHandle | null) => {
@@ -272,7 +291,7 @@ export const SceneStage = forwardRef<SceneStageHandle, SceneStageProps>(function
         const r = impactRects.current.get(id);
         const spec = impacts.find(i => i.id === id);
         if (!r || !spec || !host.current) return null;
-        const cy = impactTop(spec, host.current.clientHeight);
+        const cy = impactTop(spec);
         // A burst behind the word reaches well past the text (see BurstSvg insets).
         // Plus padding for rotation and the pop overshoot.
         const w = r.w * (spec.burst ? 1.56 : 1.2) + 24;
@@ -285,7 +304,11 @@ export const SceneStage = forwardRef<SceneStageHandle, SceneStageProps>(function
     // Impacts were queued: schedule them now, cutting short any word that would sit on top
     // of the next one (e.g. the title stamp under "GO!").
     c.flushImpacts();
-    d.end += 500; // hold the last frame a beat before the result card
+    // A scene that marked its last beat ends there: loops scheduled past it are cut, not
+    // waited out. Then hold the last frame a beat before the result card.
+    const wrap = c.wrapAt();
+    if (wrap != null) d.end = Math.min(d.end, wrap);
+    d.end += 380;
     d.seek(0);
     director.current = d;
     if (still) {
@@ -336,16 +359,19 @@ export const SceneStage = forwardRef<SceneStageHandle, SceneStageProps>(function
     [finish],
   );
 
-  // Fit the world: keep the safe width visible, the full height inside the insets.
+  // Fit the scene's focus box (the action) to the space between the insets and centre it, so
+  // the action is fully visible and as big as the screen allows on both phones and wide screens.
+  const focus = typeof scene.focus === 'function' ? scene.focus(script) : (scene.focus ?? DEFAULT_FOCUS);
   const availH = Math.max(100, box.h - insetTop - insetBottom);
-  const s = box.w ? Math.min(box.w / WORLD.safeW, availH / WORLD.h) : 1;
-  const left = (box.w - WORLD.w * s) / 2;
-  // Spare height goes mostly above (sky / wall) so the action sits low, near thumbs and the card.
-  const top = insetTop + (availH - WORLD.h * s) * 0.7;
+  const fw = focus.x1 - focus.x0;
+  const fh = focus.y1 - focus.y0;
+  const s = box.w ? Math.min(box.w / fw, availH / fh) : 1;
+  const left = box.w / 2 - ((focus.x0 + focus.x1) / 2) * s;
+  const top = insetTop + availH / 2 - ((focus.y0 + focus.y1) / 2) * s;
   const unit = Math.min(box.w, box.h);
   const { Back, Front } = scene;
   // Screen y (px) of an impact word: world-anchored when it has wy, else % of the stage.
-  geom.current = { top, s };
+  geom.current = { top, s, minY: insetTop + unit * 0.09, maxY: box.h - insetBottom - unit * 0.09 };
 
   return (
     <div ref={host} style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: scene.backdrop.wall }}>
@@ -368,7 +394,7 @@ export const SceneStage = forwardRef<SceneStageHandle, SceneStageProps>(function
         </div>
       </div>
       {impacts.map(i => (
-        <Impact key={i.id} spec={i} unit={unit} boxW={box.w} top={i.wy != null ? top + i.wy * s : `${i.y}%`} onFit={onFit} />
+        <Impact key={i.id} spec={i} unit={unit} boxW={box.w} top={impactTop(i)} onFit={onFit} />
       ))}
       <div ref={flashRef} style={{ position: 'absolute', inset: 0, opacity: 0, pointerEvents: 'none', zIndex: 40 }} />
     </div>

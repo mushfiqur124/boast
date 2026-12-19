@@ -49,10 +49,16 @@ export interface AvatarRigProps {
   standIn?: string | null;
   /** Stand-ins only: initials printed on the jersey. */
   standInLabel?: string | null;
+  /**
+   * Static use only: add a per-person resting stance on top of `pose` (head tilt and, for
+   * `stand`, weight on one leg and uneven arms; some people stand with a hand on the hip).
+   * Leave off when animating parts (the recap engine tweens from the exact POSE_ROTATIONS).
+   */
+  natural?: boolean;
 }
 
 const AvatarRigInner = forwardRef<AvatarRigHandle, AvatarRigProps>(function AvatarRig(
-  { traits, expression = 'neutral', pose = 'stand', facing = 'right', crop = 'full', size, className, style, title, standIn, standInLabel },
+  { traits, expression = 'neutral', pose = 'stand', facing = 'right', crop = 'full', size, className, style, title, standIn, standInLabel, natural = false },
   ref,
 ) {
   const rawId = useId();
@@ -60,7 +66,10 @@ const AvatarRigInner = forwardRef<AvatarRigHandle, AvatarRigProps>(function Avat
   const svgRef = useRef<SVGSVGElement>(null);
   const t = standIn ? STAND_IN_TRAITS : traits ?? DEFAULT_TRAITS;
   const mirrored = facing === 'left';
-  const ctx = useMemo(() => buildCtx(t, uid, expression, pose, mirrored, standIn, standInLabel), [t, uid, expression, pose, mirrored, standIn, standInLabel]);
+  const ctx = useMemo(
+    () => buildCtx(t, uid, expression, pose, mirrored, standIn, standInLabel, natural),
+    [t, uid, expression, pose, mirrored, standIn, standInLabel, natural],
+  );
 
   useImperativeHandle(
     ref,

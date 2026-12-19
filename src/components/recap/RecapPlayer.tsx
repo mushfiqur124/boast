@@ -157,7 +157,7 @@ export function RecapPlayer({ script, caption, live = false, startAtResult = fal
     pulsePartyBackground();
     if (cardTimer.current) window.clearTimeout(cardTimer.current);
     if (reduced || startAtResult || skipped.current) setCardOpen(true);
-    else cardTimer.current = window.setTimeout(() => setCardOpen(true), 1200);
+    else cardTimer.current = window.setTimeout(() => setCardOpen(true), 800);
   }, [reduced, startAtResult]);
   const skip = useCallback(() => {
     skipped.current = true;
@@ -201,7 +201,7 @@ export function RecapPlayer({ script, caption, live = false, startAtResult = fal
       onClick={!done ? skip : cardOpen ? undefined : () => setCardOpen(true)}
     >
       <style>{CSS}</style>
-      <SceneStage key={run} ref={stage} scene={scene} script={script} insetTop={104} insetBottom={done && cardOpen ? 0 : 40} still={still} onDone={onDone} />
+      <SceneStage key={run} ref={stage} scene={scene} script={script} variation={run} insetTop={104} insetBottom={done && cardOpen ? 0 : 40} still={still} onDone={onDone} />
 
       {/* Solid band behind the header: camera zooms push the set's signs up under the plates
           and the VS badge, so the stage never shows through there. */}

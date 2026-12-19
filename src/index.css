@@ -77,6 +77,8 @@ All colors MUST be HSL.
     --edge-soft: 262 40% 86%;
     --card-line: 262 40% 85%;
     --field-line: 262 35% 82%;
+    /* Input hints: clearly lighter than typed text, still ~4.5:1 on white. */
+    --field-placeholder: 262 12% 50%;
     --surface-ink: 260 30% 5%;
     --surface-ink-2: 260 20% 16%;
     --surface-tint: 262 60% 95%;
@@ -370,6 +372,14 @@ All colors MUST be HSL.
   background-color: hsl(var(--paper));
   color: hsl(var(--surface-ink));
   border-color: hsl(var(--field-line));
+}
+/* Placeholders must not read as typed values: the re-scoped muted ink above is near-black,
+   so Party fields get a lighter grey-purple hint at normal weight. */
+[data-theme="party"] input::placeholder,
+[data-theme="party"] textarea::placeholder {
+  color: hsl(var(--field-placeholder));
+  opacity: 1;
+  font-weight: 500;
 }
 
 /* ---- Party: the main nav is a white bar, active tab solid purple. ---- */

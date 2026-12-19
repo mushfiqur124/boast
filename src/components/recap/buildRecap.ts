@@ -81,8 +81,9 @@ export function chooseScene(name: string, format: string, mode: 'team' | 'indivi
       return scene;
     }
   }
-  if (format === 'matches') return seed % 2 === 0 ? 'brawl' : 'slap';
-  if (format === 'rounds') return 'slap';
+  // Generic head-to-heads rotate through the duel scenes so a night of them doesn't repeat.
+  if (format === 'matches') return (['brawl', 'slap', 'armwrestle'] as const)[seed % 3];
+  if (format === 'rounds') return seed % 2 === 0 ? 'slap' : 'brawl';
   if (format === 'placement') return 'race';
   return 'teamwin';
 }
@@ -338,13 +339,17 @@ export function buildRecapScript(src: RecapSource): RecapScript | null {
   // the card never drops someone silently.
   const MAX_LINES = 7;
   const shown = indiv.length > MAX_LINES ? [...indiv.slice(0, MAX_LINES - 2), indiv[indiv.length - 1]] : indiv;
+  const tieIsTeamLevel = mode === 'team' || (format === 'matches' && teams.length >= 2);
+  const levelWithTop = (r: IndivResult) => r.score === indiv[0].score && (format !== 'placement' || r.value === indiv[0].value);
   const indivLines: RecapResultLine[] = shown.map((r, i, arr) => {
     const a = actorOf(r.id);
     return {
       label: a.name,
       sub: a.teamName,
       value: lineValue(r),
-      tone: i === 0 ? 'win' : i === arr.length - 1 && arr.length > 1 ? 'lose' : 'mid',
+      // A tie has no individual winner: everyone level with the top shares first, and in a
+      // team-level tie (team head-to-heads) nobody gets the winner or loser colour at all.
+      tone: tie && (tieIsTeamLevel || levelWithTop(r)) ? 'mid' : i === 0 ? 'win' : i === arr.length - 1 && arr.length > 1 ? 'lose' : 'mid',
       color: a.color,
     };
   });
