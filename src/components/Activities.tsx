@@ -255,9 +255,8 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow">Competition</p>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight">Activities</h2>
-          <p className="text-sm text-muted-foreground">Manage your competition activities</p>
+          <h2 className="text-2xl font-semibold tracking-tight">Activities</h2>
+          <p className="text-sm text-muted-foreground">What you're playing today, in order.</p>
         </div>
         <Dialog open={isAddingActivity} onOpenChange={setIsAddingActivity}>
           <DialogTrigger asChild>
@@ -369,7 +368,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
       {availablePresets.length > 0 && (
         <Card className="shadow-none">
           <CardHeader className="p-5 pb-3">
-            <p className="eyebrow">Quick add</p>
+            <p className="label">Quick add</p>
             <CardTitle className="text-base font-semibold tracking-tight">Popular activities</CardTitle>
           </CardHeader>
           <CardContent className="p-5 pt-0">

@@ -353,8 +353,7 @@ const Play = () => {
   if (!competition) {
     return (
       <Screen>
-        <p className="eyebrow">Not found</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">No competition with code {code}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">No competition with code {code}</h1>
         <p className="mt-2 text-sm text-muted-foreground">Check the link you were sent.</p>
       </Screen>
     );
@@ -390,7 +389,7 @@ const Play = () => {
       <div className="min-h-[100dvh] page-bg">
         <ThemeBackdrop />
         <div className="mx-auto w-full max-w-md px-5 py-8">
-          <p className="eyebrow">{competition.name}</p>
+          <p className="label">{competition.name}</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Who are you?</h1>
           <p className="mt-2 text-sm text-muted-foreground">Tap your name to join the trivia.</p>
           {notice && <p className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{notice}</p>}
@@ -414,7 +413,7 @@ const Play = () => {
                         )}
                       >
                         <span className="truncate">{p.name}</span>
-                        {taken && <span className="shrink-0 text-[10px] font-medium uppercase tracking-wider">Joined</span>}
+                        {taken && <span className="shrink-0 text-xs font-semibold">Joined</span>}
                       </button>
                     );
                   })}
@@ -498,7 +497,7 @@ const Play = () => {
       return (
         <PlayerFrame header={header}>
           <div data-testid="play-drumroll" className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Final results</p>
+            <p className="text-lg font-semibold text-muted-foreground">Final results</p>
             <h1 className="animate-drumroll text-3xl font-extrabold tracking-tight">Drumroll...</h1>
             <p className="text-sm text-muted-foreground">Eyes on the big screen.</p>
           </div>
@@ -514,10 +513,11 @@ const Play = () => {
               <span className="font-mono text-4xl font-black">#{place}</span>
             </div>
             <h1 className="text-3xl font-extrabold tracking-tight">{medal.title}</h1>
-            <p className="text-sm text-muted-foreground">
-              <span className="tabular font-mono font-semibold text-foreground">{(myEntry?.points ?? 0).toLocaleString()}</span> points ·{' '}
-              {myEntry?.correct ?? 0} correct · {place} of {Math.max(board.length, 1)}
-            </p>
+            <div className="grid w-full max-w-sm grid-cols-3 gap-2">
+              <div className="stat-tile" data-tone="yellow"><span className="stat-tile-value tabular">{(myEntry?.points ?? 0).toLocaleString()}</span><span className="stat-tile-label">points</span></div>
+              <div className="stat-tile" data-tone="green"><span className="stat-tile-value tabular">{myEntry?.correct ?? 0}</span><span className="stat-tile-label">correct</span></div>
+              <div className="stat-tile" data-tone="blue"><span className="stat-tile-value tabular">{place}<span className="stat-tile-suffix">/{Math.max(board.length, 1)}</span></span><span className="stat-tile-label">place</span></div>
+            </div>
           </div>
           <div className={cn('w-full max-w-sm space-y-3', animate && 'animate-rise-in-late')}>
             <p className="flex items-center justify-center gap-2 text-lg font-bold tracking-tight">
@@ -637,7 +637,7 @@ function Screen({ title, children }: { title?: string; children: React.ReactNode
   return (
     <div className="flex min-h-[100dvh] flex-col items-center justify-center page-bg px-6 text-center">
       <ThemeBackdrop />
-      {title && <p className="eyebrow mb-6">{title}</p>}
+      {title && <p className="label mb-6">{title}</p>}
       {children}
     </div>
   );

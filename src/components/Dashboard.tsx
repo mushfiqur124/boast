@@ -141,10 +141,10 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
   }
 
   const stats = [
-    { label: 'Teams', value: teams.length, icon: Users },
-    { label: 'Participants', value: participants.length, icon: Star },
-    { label: 'Activities', value: totalActivities, icon: Target },
-    { label: 'Completed', value: completedActivities, icon: Trophy, suffix: totalActivities > 0 ? `/${totalActivities}` : undefined },
+    { label: 'teams', value: teams.length, tone: 'red' },
+    { label: 'players', value: participants.length, tone: 'blue' },
+    { label: 'activities', value: totalActivities, tone: 'yellow' },
+    { label: 'done', value: completedActivities, tone: 'green', suffix: totalActivities > 0 ? `/${totalActivities}` : undefined },
   ];
 
   // Changes whenever a result lands, so the commentary refreshes with the board.
@@ -156,21 +156,15 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
 
       {/* Stats Tiles */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {stats.map(stat => {
-          const Icon = stat.icon;
-          return (
-            <div key={stat.label} className="surface p-4">
-              <div className="flex items-center justify-between">
-                <p className="eyebrow">{stat.label}</p>
-                <Icon className="h-4 w-4 text-muted-foreground" />
-              </div>
-              <p className="mt-3 text-3xl font-semibold tracking-tight tabular">
-                {stat.value}
-                {stat.suffix && <span className="text-lg text-muted-foreground">{stat.suffix}</span>}
-              </p>
-            </div>
-          );
-        })}
+        {stats.map(stat => (
+          <div key={stat.label} className="stat-tile" data-tone={stat.tone}>
+            <span className="stat-tile-value tabular">
+              {stat.value}
+              {stat.suffix && <span className="stat-tile-suffix">{stat.suffix}</span>}
+            </span>
+            <span className="stat-tile-label">{stat.label}</span>
+          </div>
+        ))}
       </div>
 
       {/* Leaderboard */}
@@ -178,8 +172,7 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
         <CardHeader className="p-5 pb-3">
           <div className="flex items-center justify-between">
             <div>
-              <p className="eyebrow">Live standings</p>
-              <CardTitle className="mt-1 text-lg font-semibold tracking-tight">Team Leaderboard</CardTitle>
+              <CardTitle className="text-lg font-semibold tracking-tight">Standings</CardTitle>
             </div>
             <Trophy className="h-4 w-4 text-muted-foreground" />
           </div>
@@ -231,7 +224,7 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
                       <p className={`text-2xl font-semibold tracking-tight tabular sm:text-3xl ${isLeader ? 'text-primary' : 'text-foreground'}`}>
                         {team.total_score}
                       </p>
-                      <p className="eyebrow">pts</p>
+                      <p className="label">pts</p>
                     </div>
                   </div>
                 );
@@ -244,8 +237,7 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
       {/* Activities Progress */}
       <Card className="shadow-none">
         <CardHeader className="p-5 pb-3">
-          <p className="eyebrow">Progress</p>
-          <CardTitle className="mt-1 text-lg font-semibold tracking-tight">Activities</CardTitle>
+          <CardTitle className="text-lg font-semibold tracking-tight">Activities</CardTitle>
         </CardHeader>
         <CardContent className="p-5 pt-0">
           {activities.length === 0 ? (

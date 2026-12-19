@@ -226,7 +226,6 @@ const TriviaGame = ({
       <Shell title={activity.name} onClose={onClose}>
         <div className="mx-auto w-full max-w-3xl flex-1 space-y-8 px-5 py-8 sm:py-12">
           <div className="space-y-2">
-            <p className="eyebrow">New game</p>
             <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
               {teamA.name} <span className="text-muted-foreground">vs</span> {teamB.name}
             </h2>
@@ -357,7 +356,7 @@ const TriviaGame = ({
           >
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold tracking-tight sm:text-base">{team.name}</div>
-              <div className="eyebrow hidden sm:block">{leading ? 'Leading' : n === (i === 0 ? scores.b : scores.a) ? 'Level' : 'Chasing'}</div>
+              <div className="label hidden sm:block">{leading ? 'Leading' : n === (i === 0 ? scores.b : scores.a) ? 'Level' : 'Chasing'}</div>
             </div>
             <span
               key={n}
@@ -371,7 +370,7 @@ const TriviaGame = ({
           </div>
         );
       })}
-      <div className="order-2 flex items-center font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">vs</div>
+      <div className="order-2 flex items-center"><span className="vs-badge">vs</span></div>
     </div>
   );
 
@@ -386,7 +385,7 @@ const TriviaGame = ({
       <Shell title={activity.name} onClose={onClose}>
         <div className="mx-auto w-full max-w-3xl flex-1 space-y-8 px-5 py-8 sm:py-12">
           <div className="space-y-3 text-center">
-            <p className="eyebrow">{played === game.queue.length ? 'Final' : `Ended after ${played} of ${game.queue.length}`}</p>
+            <p className="label">{played === game.queue.length ? 'Final' : `Ended after ${played} of ${game.queue.length}`}</p>
             {winner ? (
               <h2 className="flex items-center justify-center gap-3 text-3xl font-semibold tracking-tight sm:text-5xl">
                 <Crown className="h-8 w-8 shrink-0 text-gold sm:h-10 sm:w-10" />
@@ -405,7 +404,7 @@ const TriviaGame = ({
                 <div key={team.id} className={cn('rounded-2xl border bg-card p-5 text-center sm:p-6', won ? 'border-primary/40 bg-primary/5' : 'border-border')}>
                   <div className="truncate text-sm font-semibold tracking-tight sm:text-base">{team.name}</div>
                   <div className={cn('tabular mt-2 font-mono text-5xl font-semibold tracking-tight sm:text-7xl', won ? 'text-primary' : 'text-foreground')}>{n}</div>
-                  <div className="eyebrow mt-1">correct</div>
+                  <div className="label mt-1">correct</div>
                   <div className="tabular mt-4 border-t border-border pt-3 font-mono text-sm text-muted-foreground">
                     <span className={cn('font-medium', pts(team) > 0 ? 'text-success' : 'text-foreground')}>+{pts(team)}</span> pts
                   </div>
@@ -433,7 +432,7 @@ const TriviaGame = ({
 
           {recap.length > 0 && (
             <section className="space-y-3">
-              <h3 className="eyebrow">Recap</h3>
+              <h3 className="section-title">Recap</h3>
               <ol className="divide-y divide-border rounded-xl border border-border bg-card">
                 {recap.map(({ x, q }, i) => q && (
                   <li key={q.id} className="flex items-start gap-3 px-4 py-3 text-sm">
@@ -499,7 +498,7 @@ const TriviaGame = ({
 
         <div className="flex flex-1 flex-col justify-center gap-6 sm:gap-8">
           <div key={q.id} className="space-y-3 duration-300 animate-in fade-in-0 slide-in-from-bottom-2">
-            <span className="inline-flex rounded-full border border-border bg-surface-2 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            <span className="inline-flex rounded-full border border-border bg-surface-2 px-3 py-1 text-sm font-semibold text-muted-foreground">
               {CATEGORY_LABEL[q.category]}
             </span>
             <h2 className="text-balance text-2xl font-semibold leading-tight tracking-tight sm:text-4xl lg:text-5xl">{q.question}</h2>
@@ -515,7 +514,7 @@ const TriviaGame = ({
                   onClick={() => act(reveal)}
                   disabled={game.revealed}
                   className={cn(
-                    'group flex min-h-[3.75rem] items-center gap-3 rounded-xl border px-4 py-3 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[5rem] sm:gap-4 sm:px-5',
+                    'group flex min-h-[3.75rem] items-center gap-3 rounded-xl border px-4 py-3 text-left transition-[transform,opacity,background-color,border-color] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[5rem] sm:gap-4 sm:px-5',
                     !game.revealed && 'border-border bg-card hover:border-primary/40 hover:bg-primary/5 active:scale-[0.99]',
                     game.revealed && correct && 'border-success bg-success/10',
                     game.revealed && !correct && 'border-border bg-card opacity-40',
@@ -536,10 +535,10 @@ const TriviaGame = ({
           </div>
         </div>
 
-        <div className="sticky bottom-0 -mx-4 border-t border-border bg-background/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+        <div className="sticky bottom-0 -mx-4 border-t border-border bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
           {game.revealed ? (
             <div className="space-y-2">
-              <p className="eyebrow">Who got it?</p>
+              <p className="label">Who got it?</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {awardButtons.map(b => (
                   <Button

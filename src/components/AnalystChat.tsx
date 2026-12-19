@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, ArrowUp, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowUp, RotateCcw, Trash2 } from 'lucide-react';
+import { KdMark } from '@/components/KdMark';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ChatMessage, ChatResponse } from '@/lib/ai';
@@ -131,8 +132,8 @@ function ThinkingIndicator() {
 
 function ModelLabel() {
   return (
-    <p className="eyebrow mb-1.5 flex items-center gap-1.5 text-primary">
-      <Sparkles className="h-3 w-3" />
+    <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold">
+      <KdMark className="kd-mark--sm" />
       KD
     </p>
   );
@@ -265,9 +266,7 @@ const AnalystChat = ({ competitionId, className }: AnalystChatProps) => {
       {/* Header */}
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10">
-            <Sparkles className="h-4 w-4 text-primary" />
-          </div>
+          <KdMark />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold tracking-tight">KD</p>
             <p className="truncate text-xs text-muted-foreground">Knows every score. Thinks you're all washed.</p>
@@ -286,8 +285,7 @@ const AnalystChat = ({ competitionId, className }: AnalystChatProps) => {
         {empty ? (
           <div className="flex h-full flex-col justify-end gap-5">
             <div>
-              <p className="eyebrow">Ask KD</p>
-              <p className="mt-1.5 text-xl font-semibold tracking-tight">Go on. Ask KD something.</p>
+              <p className="text-2xl font-semibold tracking-tight">Go on. Ask KD something.</p>
               <p className="mt-1 max-w-md text-sm text-muted-foreground">
                 He'll tell you who's carrying, who's washed, and why your team is losing. He won't be nice about it.
               </p>

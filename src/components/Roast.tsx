@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
-import { AlertCircle, Check, Copy, Flame, Loader2, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
+import { AlertCircle, Check, Copy, Flame, Loader2, TrendingDown, TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -194,7 +194,7 @@ function PlayerCard({
           <div className="flex gap-2.5">
             <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-success" />
             <p>
-              <span className="eyebrow mr-1.5 text-success">Did well</span>
+              <span className="label mr-1.5 text-success">Did well</span>
               <span className="text-foreground/90">{player.highlights}</span>
             </p>
           </div>
@@ -203,7 +203,7 @@ function PlayerCard({
           <div className="flex gap-2.5">
             <TrendingDown className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
             <p>
-              <span className="eyebrow mr-1.5 text-destructive">Fumbled</span>
+              <span className="label mr-1.5 text-destructive">Fumbled</span>
               <span className="text-foreground/90">{player.lowlights}</span>
             </p>
           </div>
@@ -253,14 +253,14 @@ function RoastResult({ row }: { row: RoastRow }) {
           “{headline}”
         </blockquote>
         <figcaption className="mt-3 text-xs text-muted-foreground">
-          Generated {generated} · {SPICE_LABEL[row.spice]}
+          <span className="chip">{SPICE_LABEL[row.spice]}</span> <span>Generated {generated}</span>
         </figcaption>
       </figure>
 
       {/* Teams */}
       {teams.length > 0 && (
         <section className="space-y-3">
-          <p className="eyebrow">Team verdicts</p>
+          <h3 className="section-title">Team verdicts</h3>
           <div className="grid gap-3 md:grid-cols-2">
             {teams.map(t => (
               <div key={t.team} className="surface p-5">
@@ -276,7 +276,7 @@ function RoastResult({ row }: { row: RoastRow }) {
       {/* Tier list */}
       {tiers.length > 0 && (
         <section className="space-y-3">
-          <p className="eyebrow">Tier list</p>
+          <h3 className="section-title">Tier list</h3>
           <div className="surface divide-y divide-border overflow-hidden">
             {tiers.map(({ tier, players: inTier }) => (
               <div key={tier} className="flex items-stretch gap-3 p-3 sm:gap-4">
@@ -306,7 +306,7 @@ function RoastResult({ row }: { row: RoastRow }) {
       {/* Rankings */}
       {players.length > 0 && (
         <section className="space-y-3">
-          <p className="eyebrow">Full rankings</p>
+          <h3 className="section-title">Full rankings</h3>
           <div className="grid gap-3">
             {players.map(p => (
               <PlayerCard
@@ -414,11 +414,7 @@ const Roast = ({ competitionId, readOnly = false, initialRoast }: RoastProps) =>
   const header = (
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="eyebrow flex items-center gap-1.5">
-            <Sparkles className="h-3 w-3" />
-            AI roast
-          </p>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight">Roast &amp; tier list</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">Roast &amp; tier list</h2>
         </div>
         {roast && !generating && (
           <Button variant="outline" size="sm" onClick={copy} className="self-start sm:self-auto">

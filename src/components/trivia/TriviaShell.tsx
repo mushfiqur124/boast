@@ -61,11 +61,10 @@ export function Shell({
           onOpenAutoFocus={e => e.preventDefault()}
         >
           <ThemeBackdrop />
-          <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur">
+          <header className="sticky top-0 z-10 border-b border-border bg-background">
             <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4 sm:px-6">
               <div className="min-w-0 flex-1">
-                <p className="eyebrow leading-none">Trivia</p>
-                <DialogPrimitive.Title className="truncate text-sm font-semibold tracking-tight">{title}</DialogPrimitive.Title>
+                                <DialogPrimitive.Title className="truncate text-base font-semibold tracking-tight">{title}</DialogPrimitive.Title>
               </div>
               {progress && (
                 <div className="tabular font-mono text-xs text-muted-foreground sm:text-sm">
@@ -83,7 +82,7 @@ export function Shell({
             </div>
             {progress && (
               <div className="h-0.5 w-full bg-secondary">
-                <div className="h-full bg-primary transition-all duration-500" style={{ width: `${((progress.current - 1) / progress.total) * 100}%` }} />
+                <div className="h-full w-full origin-left bg-primary transition-transform duration-500" style={{ transform: `scaleX(${(progress.current - 1) / progress.total})` }} />
               </div>
             )}
           </header>

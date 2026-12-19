@@ -460,9 +460,7 @@ const LiveTriviaHost = ({
       <span>
         Join at <span className="font-mono font-medium text-foreground">{url.replace(/^https?:\/\//, '')}</span>
       </span>
-      <span className="tabular font-mono">
-        · {players.length} playing
-      </span>
+      <span className="chip tabular">{players.length} playing</span>
     </div>
   );
 
@@ -486,7 +484,7 @@ const LiveTriviaHost = ({
           </div>
         );
       })}
-      <div className="order-2 flex items-center font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">vs</div>
+      <div className="order-2 flex items-center"><span className="vs-badge">vs</span></div>
     </div>
   );
 
@@ -497,7 +495,7 @@ const LiveTriviaHost = ({
         <div className="mx-auto w-full max-w-5xl flex-1 space-y-8 px-5 py-8 sm:py-12">
           <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
             <div className="space-y-5 rounded-2xl border border-border bg-card p-6 sm:p-8">
-              <p className="eyebrow">Join on your phone</p>
+              <p className="label">Join on your phone</p>
               <p className="font-mono text-xl font-semibold tracking-tight sm:text-3xl">
                 <span className="break-all">{url.replace(/^https?:\/\//, '').replace(/[^/]+$/, '')}</span>
                 <span className="whitespace-nowrap text-primary">{code}</span>
@@ -555,7 +553,7 @@ const LiveTriviaHost = ({
                 Cancel game
               </Button>
               <span className="hidden text-xs text-muted-foreground md:inline">
-                {hs.queue.length} question{hs.queue.length === 1 ? '' : 's'} · {Math.round(session.duration_ms / 1000)}s each
+                {hs.queue.length} question{hs.queue.length === 1 ? '' : 's'}, {Math.round(session.duration_ms / 1000)}s each
               </span>
             </div>
             <Button size="lg" onClick={next} disabled={busy || players.length === 0}>
@@ -588,7 +586,7 @@ const LiveTriviaHost = ({
           {podium.length > 0 && <Podium entries={podium} instant={!sawLive.current} onDone={() => setFinaleDone(true)} />}
           <div className={cn('space-y-8', finaleDone ? 'animate-rise-in' : 'invisible')}>
           <div className="space-y-3 text-center">
-            <p className="eyebrow">{hs.revealed === hs.queue.length ? 'Final' : `Ended after ${hs.revealed} of ${hs.queue.length}`}</p>
+            <p className="label">{hs.revealed === hs.queue.length ? 'Final' : `Ended after ${hs.revealed} of ${hs.queue.length}`}</p>
             {winner ? (
               <h2 className="flex items-center justify-center gap-3 text-3xl font-semibold tracking-tight sm:text-5xl">
                 <Crown className="h-8 w-8 shrink-0 text-gold sm:h-10 sm:w-10" />
@@ -605,7 +603,7 @@ const LiveTriviaHost = ({
                 <div key={team.id} className={cn('rounded-2xl border bg-card p-5 text-center sm:p-6', won ? 'border-primary/40 bg-primary/5' : 'border-border')}>
                   <div className="truncate text-sm font-semibold tracking-tight sm:text-base">{team.name}</div>
                   <div className={cn('tabular mt-2 font-mono text-4xl font-semibold tracking-tight sm:text-6xl', won ? 'text-primary' : 'text-foreground')}>{n.toLocaleString()}</div>
-                  <div className="eyebrow mt-1">avg points</div>
+                  <div className="label mt-1">avg points</div>
                   <div className="tabular mt-4 border-t border-border pt-3 font-mono text-sm text-muted-foreground">
                     <span className={cn('font-medium', pts(team) > 0 ? 'text-success' : 'text-foreground')}>+{pts(team)}</span> pts
                   </div>
@@ -670,7 +668,7 @@ const LiveTriviaHost = ({
         <div className="flex flex-1 flex-col justify-center gap-6">
           <div className="flex items-start justify-between gap-4">
             <div key={q.id} className="min-w-0 space-y-3 duration-300 animate-in fade-in-0 slide-in-from-bottom-2">
-              <span className="inline-flex rounded-full border border-border bg-surface-2 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              <span className="inline-flex rounded-full border border-border bg-surface-2 px-3 py-1 text-sm font-semibold text-muted-foreground">
                 {CATEGORY_LABEL[q.category as TriviaCategory] ?? q.category}
               </span>
               <h2 data-testid="host-question" className="text-balance text-2xl font-semibold leading-tight tracking-tight sm:text-4xl">{q.question}</h2>
@@ -701,7 +699,7 @@ const LiveTriviaHost = ({
                   data-testid="host-choice"
                   data-correct={revealed ? String(correct) : undefined}
                   className={cn(
-                    'relative flex min-h-[3.75rem] items-center gap-3 overflow-hidden rounded-xl px-4 py-3 text-white transition-all duration-300 sm:min-h-[5rem] sm:gap-4 sm:px-5',
+                    'relative flex min-h-[3.75rem] items-center gap-3 overflow-hidden rounded-xl px-4 py-3 text-white transition-[transform,opacity,background-color] duration-300 sm:min-h-[5rem] sm:gap-4 sm:px-5',
                     style.bg,
                     revealed && !correct && 'opacity-30',
                     revealed && correct && 'ring-4 ring-offset-2 ring-offset-background ' + style.ring,
@@ -791,7 +789,7 @@ function Leaderboard({
   if (rows.length === 0) return null;
   return (
     <section className="space-y-2">
-      <h3 className="eyebrow">Leaderboard</h3>
+      <h3 className="section-title">Leaderboard</h3>
       <ol data-testid="leaderboard" className="divide-y divide-border rounded-xl border border-border bg-card">
         {rows.map(e => (
           <li key={e.participant_id} className="flex items-center gap-3 px-4 py-2.5 text-sm">

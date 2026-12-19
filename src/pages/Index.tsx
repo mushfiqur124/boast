@@ -172,7 +172,7 @@ const Index = () => {
 
               <div className="flex items-center gap-3 py-1">
                 <div className="h-px flex-1 bg-border" />
-                <span className="eyebrow">or join with a code</span>
+                <span className="label">or join with a code</span>
                 <div className="h-px flex-1 bg-border" />
               </div>
 
@@ -185,7 +185,7 @@ const Index = () => {
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                     onKeyDown={(e) => e.key === 'Enter' && handleJoinCompetition()}
-                    className="h-11 border-transparent bg-transparent font-mono uppercase tracking-[0.3em] hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
+                    className="h-11 border-transparent bg-transparent font-mono text-lg font-semibold uppercase tracking-[0.15em] hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
                     maxLength={6}
                   />
                   <Button variant="outline" onClick={handleJoinCompetition} disabled={loading} className="h-11 shrink-0 px-5">
@@ -212,7 +212,7 @@ const Index = () => {
               <div className="surface absolute top-[16%] -left-6 hidden items-center gap-3 whitespace-nowrap px-4 py-3 shadow-xl shadow-black/[0.06] sm:flex lg:-left-32">
                 <Swords className="h-4 w-4 text-primary" />
                 <span className="text-sm"><span className="font-medium">Nikhil</span> <span className="text-muted-foreground">def.</span> <span className="text-muted-foreground">Kostov</span></span>
-                <span className="eyebrow">Arm wrestle</span>
+                <span className="label">Arm wrestle</span>
               </div>
             </div>
           </div>
@@ -223,7 +223,7 @@ const Index = () => {
             <div className="surface overflow-hidden">
               <div className="flex items-center justify-between border-b border-border px-5 py-4">
                 <div>
-                  <p className="eyebrow">Live standings</p>
+                  <p className="label">Live standings</p>
                   <p className="mt-1 font-semibold tracking-tight">Summer Games</p>
                 </div>
                 <div className="flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary">
@@ -248,7 +248,7 @@ const Index = () => {
                   { label: 'Matches', value: '38' },
                 ].map(stat => (
                   <div key={stat.label} className="px-5 py-4">
-                    <p className="eyebrow">{stat.label}</p>
+                    <p className="label">{stat.label}</p>
                     <p className="mt-1 text-2xl font-semibold tabular tracking-tight">{stat.value}</p>
                   </div>
                 ))}

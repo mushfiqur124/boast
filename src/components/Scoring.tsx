@@ -397,11 +397,7 @@ const Scoring = ({ competitionCode, competitionId }: { competitionCode: string, 
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow flex items-center gap-1.5">
-            <Settings className="h-3.5 w-3.5" />
-            Settings
-          </p>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight">Scoring Configuration</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">Scoring</h2>
           <p className="text-sm text-muted-foreground">Customize point values for your competition</p>
         </div>
         {hasChanges && (
@@ -420,7 +416,7 @@ const Scoring = ({ competitionCode, competitionId }: { competitionCode: string, 
         {/* Team Competition Scoring */}
         <Card className="shadow-none">
           <CardHeader className="p-5 pb-3">
-            <p className="eyebrow">Team</p>
+            <p className="label">Team</p>
             <CardTitle className="mt-1 text-base font-semibold tracking-tight">Team Competition Scoring</CardTitle>
           </CardHeader>
           <CardContent className="p-5 pt-0">
@@ -434,7 +430,7 @@ const Scoring = ({ competitionCode, competitionId }: { competitionCode: string, 
         {/* Individual Competition Scoring */}
         <Card className="shadow-none">
           <CardHeader className="p-5 pb-3">
-            <p className="eyebrow">Individual</p>
+            <p className="label">Individual</p>
             <CardTitle className="mt-1 text-base font-semibold tracking-tight">Individual Competition Bonuses</CardTitle>
           </CardHeader>
           <CardContent className="p-5 pt-0">
@@ -450,8 +446,7 @@ const Scoring = ({ competitionCode, competitionId }: { competitionCode: string, 
       {/* Scoring Examples */}
       <Card className="shadow-none">
         <CardHeader className="p-5 pb-3">
-          <p className="eyebrow">Preview</p>
-          <CardTitle className="mt-1 text-base font-semibold tracking-tight">Scoring Examples</CardTitle>
+          <CardTitle className="text-lg font-semibold tracking-tight">How a round pays out</CardTitle>
         </CardHeader>
         <CardContent className="p-5 pt-0">
           <div className="space-y-4">

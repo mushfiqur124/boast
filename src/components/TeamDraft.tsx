@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Button } from "@/components/ui/button";
+import { AnswerShape } from "@/components/trivia/AnswerShape";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Crown, Coins, Sparkles, MoreHorizontal, Pencil, Trash2, ArrowRightLeft, Check, UserMinus } from "lucide-react";
+import { Plus, Crown, Coins, MoreHorizontal, Pencil, Trash2, ArrowRightLeft, Check, UserMinus } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -761,14 +762,14 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
       <Dialog open={coinFlipVisible} onOpenChange={(open) => !open && closeCoinFlip()}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <p className="eyebrow text-center">First pick</p>
+            <p className="label text-center">First pick</p>
             <DialogTitle className="text-center text-xl font-semibold tracking-tight">
               {teamSelectionPhase ? "Choose heads or tails" : "Coin flip"}
             </DialogTitle>
             <DialogDescription className="text-center text-sm text-muted-foreground">
               {teamSelectionPhase
                 ? "Each team picks a side, then we flip."
-                : `${teams.find(t => t.id === headsTeamId)?.name} = Heads · ${teams.find(t => t.id === tailsTeamId)?.name} = Tails`
+                : <span className="flex flex-wrap justify-center gap-2"><span className="chip">Heads: {teams.find(t => t.id === headsTeamId)?.name}</span><span className="chip">Tails: {teams.find(t => t.id === tailsTeamId)?.name}</span></span>
               }
             </DialogDescription>
           </DialogHeader>
@@ -853,13 +854,17 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
             )}
 
             {coinFlipping && (
-              <p className="eyebrow text-center">Flipping…</p>
+              <p className="label text-center">Flipping…</p>
             )}
 
             {coinResult && (
               <div className="space-y-2 text-center">
                 <p className="text-lg font-semibold tracking-tight text-foreground">{coinResult}</p>
-                {showConfetti && <Sparkles className="mx-auto h-4 w-4 animate-pulse text-primary" />}
+                {showConfetti && (
+                  <div className="flex justify-center gap-1.5" aria-hidden>
+                    {[0, 1, 2, 3].map(i => <AnswerShape key={i} index={i} className="shape-chip animate-podium-pop" />)}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -891,8 +896,7 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
       {draftComplete && (
         <div className="space-y-4">
           <div>
-            <p className="eyebrow">Teams</p>
-            <h2 className="mt-1 text-xl font-semibold tracking-tight">Rosters</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">Rosters</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Tap a team name to rename it. Use <MoreHorizontal className="inline h-3.5 w-3.5" /> on a player to rename, make captain, move or remove.
             </p>
@@ -940,7 +944,7 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive opacity-75" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-destructive" />
             </span>
-            <span className="eyebrow text-destructive">Draft live</span>
+            <span className="label text-destructive">Draft live</span>
           </div>
           <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
             <span className="truncate">{currentPickTeam?.name}</span>
@@ -955,8 +959,7 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
           <div className="lg:col-span-1">
             <Card className="shadow-none">
               <CardHeader className="p-5 pb-3">
-                <p className="eyebrow">Player pool</p>
-                <CardTitle className="mt-1 flex items-center justify-between text-lg font-semibold tracking-tight">
+                <CardTitle className="flex items-center justify-between text-lg font-semibold tracking-tight">
                   Participants
                   <span className="font-mono text-xs font-normal tabular text-muted-foreground">
                     {participants.length}
@@ -1061,7 +1064,7 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
 
                       {onTheClock && participants.length > 0 && (
                         <div className="mt-4 rounded-lg border border-dashed border-primary/30 bg-primary/5 p-3">
-                          <p className="eyebrow mb-2 text-primary">Make your pick</p>
+                          <p className="label mb-2 text-primary">Make your pick</p>
                           <div className="flex flex-wrap gap-2">
                             {participants.map(participant => (
                               <Button
