@@ -13,6 +13,7 @@ import { music, sfx } from '@/lib/sound';
 import { cannedCaption } from './captions';
 import { RecapPlayer } from './RecapPlayer';
 import type { RecapActor, RecapScript } from './types';
+import { lockScroll } from '@/lib/scrollLock';
 
 const INK = '#1b1117';
 const DUEL_MS = 4200;
@@ -193,6 +194,8 @@ export function FinalBattlePlayer({ script, onClose, duels = 3 }: { script: Reca
   const count = Math.min(duels, script.heroes.length, script.victims.length);
   const [step, setStep] = useState(0);
   const inBattle = step >= count;
+  // The page behind stays put for the whole show, duels included.
+  useEffect(() => lockScroll(), []);
 
   useEffect(() => {
     if (inBattle) return;

@@ -18,6 +18,7 @@ import { ResultCard } from './ResultCard';
 import { SceneStage, type SceneStageHandle } from './SceneStage';
 import { SCENES } from './scenes';
 import type { RecapActor, RecapScript } from './types';
+import { lockScroll } from '@/lib/scrollLock';
 
 const INK = 'hsl(var(--surface-ink))';
 const PAPER = 'hsl(var(--paper))';
@@ -141,11 +142,10 @@ export function RecapPlayer({ script, caption, live = false, startAtResult = fal
   }, [cardOpen, startAtResult]);
   useEffect(() => {
     // Keep the page behind from scrolling.
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlock = lockScroll();
     document.body.classList.add('rcp-open');
     return () => {
-      document.body.style.overflow = prev;
+      unlock();
       document.body.classList.remove('rcp-open');
     };
   }, []);
