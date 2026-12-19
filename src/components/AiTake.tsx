@@ -4,6 +4,10 @@ import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { KdMark } from '@/components/KdMark';
+import { AnswerShape } from '@/components/trivia/AnswerShape';
+
+const SHAPE_FILL = ['fill-[hsl(var(--k-red))]', 'fill-[hsl(var(--k-blue))]', 'fill-[hsl(var(--k-yellow))]', 'fill-[hsl(var(--k-green))]'];
 import type { TakeContent, TakeResponse } from '@/lib/ai';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -118,9 +122,9 @@ const AiTake = ({ competitionId, refreshKey }: AiTakeProps) => {
 
   if (status === 'locked') {
     return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40" aria-hidden />
-        Commentary unlocks after the first result.
+      <p className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+        <KdMark className="h-5 w-5 shrink-0" />
+        KD starts talking after the first result.
       </p>
     );
   }
@@ -139,25 +143,21 @@ const AiTake = ({ competitionId, refreshKey }: AiTakeProps) => {
           disabled={refreshing}
           aria-label="Try again"
         >
-          <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+          <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin motion-reduce:animate-none')} />
         </Button>
       </div>
     );
   }
 
   return (
-    <section className="surface relative overflow-hidden p-5 sm:p-6" aria-live="polite" aria-busy={status === 'loading'}>
-      <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />
+    <section className="surface p-5 sm:p-6" aria-live="polite" aria-busy={status === 'loading'}>
       <div className="flex items-center justify-between gap-3">
-        <p className="label flex items-center gap-2 text-primary">
-          <span className="relative flex h-1.5 w-1.5" aria-hidden>
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
-          </span>
-          Live commentary
-        </p>
-        <div className="flex items-center gap-1">
-          {take && <span className="text-xs text-muted-foreground">Updated {ago(take.created_at)}</span>}
+        <h2 className="flex items-center gap-2 text-base font-black">
+          <KdMark className="h-7 w-7 shrink-0" />
+          KD’s take
+        </h2>
+        <div className="flex items-center gap-1.5">
+          {take && <span className="chip">{ago(take.created_at)}</span>}
           <Button
             variant="ghost"
             size="icon"
@@ -167,7 +167,7 @@ const AiTake = ({ competitionId, refreshKey }: AiTakeProps) => {
             aria-label="Refresh commentary"
             title="Refresh commentary"
           >
-            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin motion-reduce:animate-none')} />
           </Button>
         </div>
       </div>
@@ -183,14 +183,12 @@ const AiTake = ({ competitionId, refreshKey }: AiTakeProps) => {
         </div>
       ) : (
         <div key={take.created_at + take.content.headline} className="animate-in fade-in-0 duration-500">
-          <h3 className="mt-3 text-xl font-semibold leading-snug tracking-tight sm:text-2xl">{take.content.headline}</h3>
+          <h3 className="mt-3 text-2xl font-black leading-tight tracking-tight sm:text-3xl">{take.content.headline}</h3>
           {take.content.lines.length > 0 && (
             <ol className="mt-4 space-y-2.5">
               {take.content.lines.map((line, i) => (
-                <li key={i} className="flex gap-3 text-[15px] leading-relaxed text-foreground/85">
-                  <span className="mt-[3px] shrink-0 font-mono text-xs text-muted-foreground tabular">
-                    {String(i + 1).padStart(2, '0')}
-                  </span>
+                <li key={i} className="flex gap-3 text-base font-medium leading-relaxed text-foreground">
+                  <AnswerShape index={i % 4} className={cn('mt-1 h-4 w-4 shrink-0', SHAPE_FILL[i % 4])} />
                   <span className="min-w-0">{line}</span>
                 </li>
               ))}
