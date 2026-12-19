@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ClipboardPaste, Crown, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ClipboardPaste, Crown, Pencil, Plus, RotateCcw, Shuffle, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -10,7 +10,7 @@ import type { Json } from '@/integrations/supabase/types';
 import { Avatar } from './avatar/Avatar';
 import { AnswerShape } from './trivia/AnswerShape';
 import {
-  matchReady, newMatchId, parseLineupText, sideTeam, tallyLineup,
+  matchReady, newMatchId, parseLineupText, roundRobinSingles, sideTeam, tallyLineup,
   type LineupMatch, type Stage,
 } from '@/lib/matchLineup';
 
@@ -72,6 +72,13 @@ export default function MatchLineup({ matches, onChange, participants, teams }: 
     setEditing(null);
   };
 
+  const [teamA, teamB] = teams.slice(0, 2).map(t => participants.filter(p => p.team_id === t.id).map(p => p.id));
+  const missingPairs = teamA && teamB ? roundRobinSingles(teamA, teamB, matches) : [];
+  const addRoundRobin = () => {
+    if (!missingPairs.length) return;
+    onChange([...matches.filter(m => m.stage === 'main'), ...missingPairs, ...matches.filter(m => m.stage === 'tiebreak')]);
+  };
+
   const stages: Stage[] = ['main', ...(matches.some(m => m.stage === 'tiebreak') ? ['tiebreak' as const] : [])];
   const played = tally.mainPlayed + tally.tiebreakPlayed;
   const leftMain = tally.mainTotal - tally.mainPlayed;
@@ -92,7 +99,18 @@ export default function MatchLineup({ matches, onChange, participants, teams }: 
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h3 className="section-title">Head-to-head lineup</h3>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {missingPairs.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={addRoundRobin}
+              data-testid="round-robin"
+              title={`Adds ${missingPairs.length} singles ${missingPairs.length === 1 ? 'match' : 'matches'}: every player against every player on the other team`}
+            >
+              <Shuffle className="h-4 w-4" />{matches.length ? `Add ${missingPairs.length} missing singles` : 'Everyone plays everyone'}
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={() => setPasting(true)}>
             <ClipboardPaste className="h-4 w-4" />Paste lineup
           </Button>
