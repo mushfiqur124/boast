@@ -258,7 +258,10 @@ const ScoreEntry = ({
 
   const scoreLabel = (participantId: string, score: number) => {
     if (format === 'placement') return `${ordinal(individualScores[participantId])} place`;
-    if (format === 'matches') return `${score}W–${getLosses(participantId)}L`;
+    if (format === 'matches') {
+      const beat = lineupTally().teammateWins[participantId] ?? [];
+      return `${score}W–${getLosses(participantId)}L${beat.length ? ` · beat ${beat.map(participantName).join(', ')} head-to-head` : ''}`;
+    }
     if (format === 'rounds') return `${score} ${score === 1 ? 'win' : 'wins'}`;
     return `${score} ${activity.unit || ''}`.trim();
   };

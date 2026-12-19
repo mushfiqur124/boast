@@ -163,16 +163,25 @@ function resultLabel(activity: StatActivity, row: StatScore, field: number) {
  */
 function matchStanding(activity: StatActivity, indiv: StatScore[], board: StatBoard) {
   if ((activity.format || 'score') !== 'matches') return null;
-  const games = (board.matches ?? []).filter(m => m.activity_id === activity.id && m.winner_id);
+  return matchRecords(activity.id, indiv.map(r => r.participant_id!), board.matches ?? [], board.participants);
+}
+
+/**
+ * Records for one match event from the stored matches: wins and losses vs other teams only,
+ * plus a head-to-head note for a player who beat every teammate tied with them. Null when
+ * the event has no recorded matches.
+ */
+export function matchRecords(activityId: string, ids: string[], matches: StatMatch[], participants: StatParticipant[]) {
+  const games = matches.filter(m => m.activity_id === activityId && m.winner_id);
   if (!games.length) return null;
-  const teamOf = new Map(board.participants.map(p => [p.id, p.team_id]));
-  const nameOf = new Map(board.participants.map(p => [p.id, p.name]));
+  const teamOf = new Map(participants.map(p => [p.id, p.team_id]));
+  const nameOf = new Map(participants.map(p => [p.id, p.name]));
   const sideA = (m: StatMatch) => [m.player1_id, m.player1b_id].filter(Boolean) as string[];
   const sideB = (m: StatMatch) => [m.player2_id, m.player2b_id].filter(Boolean) as string[];
   const cross = new Map<string, number>();
   const crossLoss = new Map<string, number>();
   const beat = new Map<string, Set<string>>();
-  for (const r of indiv) { cross.set(r.participant_id!, 0); crossLoss.set(r.participant_id!, 0); }
+  for (const id of ids) { cross.set(id, 0); crossLoss.set(id, 0); }
   for (const m of games) {
     const a = sideA(m);
     const b = sideB(m);
@@ -191,16 +200,15 @@ function matchStanding(activity: StatActivity, indiv: StatScore[], board: StatBo
   }
   // Head-to-head among players tied on their record vs the other teams.
   const notes = new Map<string, string>();
-  for (const r of indiv) {
-    const id = r.participant_id!;
-    const tied = indiv.map(o => o.participant_id!).filter(o => o !== id && cross.get(o) === cross.get(id));
+  for (const id of ids) {
+    const tied = ids.filter(o => o !== id && cross.get(o) === cross.get(id));
     const beaten = tied.filter(o => beat.get(id)?.has(o));
     if (beaten.length && beaten.length === tied.length) {
       notes.set(id, `Beat ${beaten.map(o => nameOf.get(o) ?? 'a teammate').join(' and ')} head-to-head`);
     }
   }
   const label = (id: string) => `Went ${cross.get(id) ?? 0}-${crossLoss.get(id) ?? 0} vs the other team`;
-  return { cross, notes, label };
+  return { cross, crossLoss, notes, label };
 }
 
 /** Stats for every participant, keyed by participant id. */

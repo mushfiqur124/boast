@@ -20,6 +20,7 @@ import { FinalBattlePlayer } from '@/components/recap/FinalBattlePlayer';
 import { finalBattleScript } from '@/components/recap/finalBattle';
 import { Swords } from 'lucide-react';
 import type { Json } from '@/integrations/supabase/types';
+import { matchRecords } from '@/lib/playerStats';
 
 interface Team {
   id: string;
@@ -210,7 +211,34 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
 
       if (error) continue;
 
+      // Match events: records vs the other team only, from the stored matches (games between
+      // teammates are bragging rights, shown as a note).
+      let record: ReturnType<typeof matchRecords> = null;
+      if (activity.format === 'matches') {
+        const { data: matchRows } = await supabase
+          .from('matches')
+          .select('activity_id, player1_id, player2_id, player1b_id, player2b_id, winner_id')
+          .eq('activity_id', activity.id);
+        const everyone = teams.flatMap(t => t.participants.map(p => ({ id: p.id, name: p.name, team_id: t.id })));
+        record = matchRecords(activity.id, (scoresData ?? []).map(s => s.participant_id || ''), matchRows ?? [], everyone);
+      }
+
       const participantScores = scoresData?.map(score => {
+        if (record && score.participant_id) {
+          const id = score.participant_id;
+          const participant = teams.flatMap(t => t.participants).find(p => p.id === id);
+          const team = teams.find(t => t.participants.some(p => p.id === id));
+          const note = record.notes.get(id);
+          return {
+            participant_id: id,
+            participant_name: participant?.name || '',
+            team_name: team?.name || '',
+            team_id: team?.id || '',
+            score: record.cross.get(id) ?? 0,
+            label: `${record.cross.get(id) ?? 0}W–${record.crossLoss.get(id) ?? 0}L${note ? ` · ${note.charAt(0).toLowerCase()}${note.slice(1)}` : ''}`,
+            rank: 0,
+          };
+        }
         const participant = teams.flatMap(t => t.participants).find(p => p.id === score.participant_id);
         const team = teams.find(t => t.participants.some(p => p.id === score.participant_id));
         
