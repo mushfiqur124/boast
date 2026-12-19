@@ -1,16 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { sfx } from '@/lib/sound';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Trophy, Crown, Star, Medal } from "lucide-react";
+import { Trophy, Crown, Medal, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { AnswerShape } from "@/components/trivia/AnswerShape";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
-import confetti from 'canvas-confetti';
+import { fireConfetti } from '@/components/trivia/podiumFx';
 import { ordinal } from '@/lib/activityFormat';
 import Roast from '@/components/Roast';
 import { Avatar } from '@/components/avatar/Avatar';
-import { registerTeamColors } from '@/components/avatar/traits';
+import { registerTeamColors, teamColor } from '@/components/avatar/traits';
+import { ChampionStage, RunnersUp, type RunnerUpTeam } from '@/components/celebration/CelebrationStage';
+import { MvpSpotlight } from '@/components/celebration/MvpSpotlight';
+import { planCelebration, prefersReducedMotion } from '@/components/celebration/plan';
+import '@/celebration.css';
 import type { Json } from '@/integrations/supabase/types';
 
 interface Team {
@@ -81,6 +86,8 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
   const [showWinner, setShowWinner] = useState(false);
   const [drumRolling, setDrumRolling] = useState(true);
   const [count, setCount] = useState(3);
+  const [runId, setRunId] = useState(0);
+  const mvpRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     loadResultsData();
@@ -93,57 +100,10 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
     const drumrollTimer = setTimeout(() => {
       setDrumRolling(false);
       setShowWinner(true);
-      triggerWinnerConfetti();
-      sfx('fanfare');
-      sfx('cheer', 0.4);
     }, 3000);
 
     return () => { clearTimeout(drumrollTimer); ticks.forEach(clearTimeout); };
   }, []);
-
-  const triggerWinnerConfetti = () => {
-    // Epic winner confetti - even more spectacular than draft completion
-    const duration = 5000;
-    const animationEnd = Date.now() + duration;
-    const defaults = { startVelocity: 40, spread: 360, ticks: 60, zIndex: 0 };
-
-    function randomInRange(min: number, max: number) {
-      return Math.random() * (max - min) + min;
-    }
-
-    // Massive confetti explosion
-    const interval = setInterval(function() {
-      const timeLeft = animationEnd - Date.now();
-
-      if (timeLeft <= 0) {
-        return clearInterval(interval);
-      }
-
-      const particleCount = 150 * (timeLeft / duration);
-      
-      // Multiple simultaneous bursts
-      confetti(Object.assign({}, defaults, { 
-        particleCount,
-        origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 },
-        colors: ['#FFD700', '#FFA500', '#FF6347', '#32CD32', '#4169E1', '#8A2BE2', '#FF1493']
-      }));
-      confetti(Object.assign({}, defaults, { 
-        particleCount,
-        origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 },
-        colors: ['#FFD700', '#FFA500', '#FF6347', '#32CD32', '#4169E1', '#8A2BE2', '#FF1493']
-      }));
-      confetti(Object.assign({}, defaults, { 
-        particleCount: particleCount * 0.8,
-        origin: { x: 0.5, y: Math.random() - 0.1 },
-        colors: ['#FFD700', '#FFA500', '#FF6347', '#32CD32', '#4169E1', '#8A2BE2', '#FF1493']
-      }));
-      confetti(Object.assign({}, defaults, { 
-        particleCount: particleCount * 0.6,
-        origin: { x: randomInRange(0.4, 0.6), y: Math.random() - 0.3 },
-        colors: ['#FFD700', '#FFA500', '#FF6347', '#32CD32', '#4169E1', '#8A2BE2', '#FF1493']
-      }));
-    }, 200);
-  };
 
   const loadResultsData = async () => {
     try {
@@ -355,6 +315,47 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
   };
 
   const winningTeam = teams[0];
+  const winners = (winningTeam?.participants ?? []).slice(0, 10);
+  const runnerUps: RunnerUpTeam[] = teams.slice(1, 4).map(t => ({
+    id: t.id,
+    name: t.name,
+    rank: 1 + teams.filter(o => o.total_score > t.total_score).length,
+    score: t.total_score,
+    colour: teamColor(t.id),
+    members: t.participants.slice(0, 8),
+  }));
+  const loserCount = runnerUps.reduce((n, t) => n + t.members.length, 0);
+  const plan = planCelebration(winners.length, loserCount, !!mvpResult);
+  const ready = showWinner && !loading && !!winningTeam;
+
+  // Sound and confetti cues for the celebration, on the same clock as the CSS delays.
+  useEffect(() => {
+    if (!ready) return;
+    fireConfetti(true);
+    sfx('fanfare');
+    if (prefersReducedMotion()) return;
+    const at = (ms: number | null, fn: () => void) => (ms === null ? undefined : window.setTimeout(fn, ms));
+    const timers = [
+      ...plan.winners.map(ms => at(ms, () => sfx('pop'))),
+      at(plan.captain, () => { sfx('pop'); sfx('cheer'); }),
+      at(plan.crown, () => { sfx('sting'); fireConfetti(false); }),
+      at(plan.losers[0] ?? null, () => sfx('crowd')),
+      at(plan.drumroll, () => sfx('drumroll')),
+      at(plan.mvp, () => {
+        sfx('crash');
+        sfx('correct', 0.05);
+        mvpRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }),
+    ];
+    return () => timers.forEach(t => t !== undefined && clearTimeout(t));
+    // The plan is derived from these counts; rerun only when the cast changes or on replay.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, runId, winners.length, loserCount, !!mvpResult]);
+
+  const replay = () => {
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    setRunId(r => r + 1);
+  };
 
   const podiumStyles: Record<number, { block: string; text: string; height: string }> = {
     1: { block: 'bg-gold/15 border-gold/30', text: 'text-gold', height: 'h-28' },
@@ -362,18 +363,12 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
     3: { block: 'bg-bronze/15 border-bronze/30', text: 'text-bronze', height: 'h-14' },
   };
 
-  const rankBadgeClass = (rank: number) =>
-    rank === 1 ? 'bg-gold/15 text-gold border-gold/30' :
-    rank === 2 ? 'bg-silver/15 text-silver border-silver/30' :
-    rank === 3 ? 'bg-bronze/15 text-bronze border-bronze/30' :
-    'bg-secondary text-muted-foreground border-border';
-
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center page-bg">
         <div className="text-center">
-          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-2 border-border border-t-primary"></div>
-          <p className="text-sm text-muted-foreground">Loading results...</p>
+          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full motion-reduce:animate-none border-2 border-border border-t-primary"></div>
+          <p className="text-sm text-muted-foreground">Loading results…</p>
         </div>
       </div>
     );
@@ -398,32 +393,51 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
             </div>
           )}
 
-          {showWinner && winningTeam && (
-            <div className="champion-slab animate-slab-in">
-              <div className="champion-shapes" aria-hidden>
-                {[0, 1, 2, 3].map(i => <AnswerShape key={i} index={i} className="champion-shape" />)}
+          {ready && (
+            <div key={runId} className="space-y-6">
+              <div className="champion-slab animate-slab-in">
+                <div className="champion-shapes" aria-hidden>
+                  {[0, 1, 2, 3].map(i => <AnswerShape key={i} index={i} className="champion-shape" />)}
+                </div>
+                <h1 className="champion-name break-words">{winningTeam.name}</h1>
+                <ChampionStage
+                  members={winners}
+                  captain={winningTeam.captain}
+                  colour={teamColor(winningTeam.id)}
+                  delays={plan.winners}
+                  captainDelay={plan.captain}
+                  crownDelay={plan.crown}
+                />
+                <div className="champion-stats">
+                  <div className="stat-tile" data-tone="yellow">
+                    <span className="stat-tile-value tabular">{winningTeam.total_score}</span>
+                    <span className="stat-tile-label">points</span>
+                  </div>
+                  <div className="stat-tile" data-tone="white">
+                    <span className="stat-tile-value stat-tile-value--text">{winningTeam.captain}</span>
+                    <span className="stat-tile-label">captain</span>
+                  </div>
+                </div>
+                <RunnersUp teams={runnerUps} delays={plan.losers} />
               </div>
-              <p className="champion-kicker"><Crown className="h-6 w-6" /> Champions</p>
-              <h1 className="champion-name break-words">{winningTeam.name}</h1>
-              {winningTeam.participants.length > 0 && (
-                <div className="flex flex-wrap justify-center gap-2" data-testid="champion-avatars">
-                  {winningTeam.participants.map(p => (
-                    <div key={p.id} className="flex w-20 flex-col items-center gap-1">
-                      <Avatar traits={p.avatar} name={p.name} colorKey={winningTeam.id} size="lg" expression="happy" decorative />
-                      <span className="w-full truncate text-xs font-medium">{p.name}</span>
-                    </div>
-                  ))}
-                </div>
+
+              {mvpResult && plan.mvp !== null && (
+                <MvpSpotlight
+                  ref={mvpRef}
+                  name={mvpResult.participant_name}
+                  teamName={mvpResult.team_name}
+                  avatar={avatarOf(mvpResult.participant_id)}
+                  colour={teamColor(mvpResult.team_id)}
+                  averageRank={mvpResult.average_rank}
+                  ranks={mvpResult.activity_ranks}
+                  delay={plan.mvp}
+                />
               )}
-              <div className="champion-stats">
-                <div className="stat-tile" data-tone="yellow">
-                  <span className="stat-tile-value tabular">{winningTeam.total_score}</span>
-                  <span className="stat-tile-label">points</span>
-                </div>
-                <div className="stat-tile" data-tone="white">
-                  <span className="stat-tile-value stat-tile-value--text">{winningTeam.captain}</span>
-                  <span className="stat-tile-label">captain</span>
-                </div>
+
+              <div className="cele-replay">
+                <Button variant="outline" size="lg" onClick={replay}>
+                  <RotateCcw className="h-4 w-4" aria-hidden /> Replay celebration
+                </Button>
               </div>
             </div>
           )}
@@ -431,58 +445,6 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
 
         {showWinner && (
           <>
-            {/* MVP Section */}
-            {mvpResult && (
-              <Card className="border-primary/30 shadow-none">
-                <CardHeader className="p-5 pb-3">
-                  <p className="label flex items-center gap-1.5">
-                    <Star className="h-3.5 w-3.5 text-primary" />
-                    Most valuable player
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <Avatar traits={avatarOf(mvpResult.participant_id)} name={mvpResult.participant_name} colorKey={mvpResult.team_id} size="lg" expression="smug" decorative />
-                      <div className="min-w-0">
-                        <CardTitle className="text-2xl font-semibold tracking-tight">
-                          {mvpResult.participant_name}
-                        </CardTitle>
-                        <p className="mt-1 text-sm text-muted-foreground">{mvpResult.team_name}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-mono text-2xl font-semibold tabular text-primary">
-                        {mvpResult.average_rank.toFixed(2)}
-                      </p>
-                      <p className="label">Avg rank</p>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-5 pt-0">
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {mvpResult.activity_ranks.map((activity, index) => (
-                      <div
-                        key={index}
-                        className="flex items-center justify-between rounded-lg bg-surface-2 px-3 py-2.5"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium">{activity.activity_name}</p>
-                          <p className="font-mono text-xs tabular text-muted-foreground">
-                            Score {activity.score}
-                          </p>
-                        </div>
-                        <Badge
-                          variant="outline"
-                          className={`ml-2 font-mono tabular ${rankBadgeClass(activity.rank)}`}
-                        >
-                          #{activity.rank}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
             {/* Team Standings */}
             <Card className="shadow-none">
               <CardHeader className="p-5 pb-3">

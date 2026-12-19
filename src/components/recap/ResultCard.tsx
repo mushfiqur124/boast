@@ -39,8 +39,14 @@ export function ResultCard({ script, caption, captionPending, onReplay, onClose,
   // Team names take "win" (head-to-head events headline the team even in individual mode).
   const teamWinner = script.mode === 'team' || script.teamLines.some(t => t.label === script.winnerLabel);
   const headline = script.tie ? 'Dead heat' : `${script.winnerLabel} ${teamWinner ? 'win' : 'wins'}`;
+  // A tie decided at team level (team events, team head-to-heads) shows the level teams side by
+  // side and no individual rows: a "winner" row with a crown would contradict "Dead heat".
+  const teamLevel = script.tie && script.teamLines.length >= 2 && (script.mode === 'team' || script.format === 'matches');
+  const tiedTeams = teamLevel ? levelTeams(script.teamLines) : [];
+  // An individual tie keeps the rows, but everyone level at the top shares first (no crown).
+  const lines = teamLevel ? [] : script.tie ? levelRows(script.lines) : script.lines;
   // Long lists get tighter rows so the card still fits a short phone screen.
-  const dense = script.lines.length > 5;
+  const dense = lines.length > 5;
   return (
     <div
       className={cn(
@@ -58,6 +64,8 @@ export function ResultCard({ script, caption, captionPending, onReplay, onClose,
             <span className="tabular text-[28px] font-black leading-none">{script.scoreLine}</span>
           ) : script.margin ? (
             <span className="chip tabular" style={{ ...TONE.mid, fontSize: 14 }}>{script.margin}</span>
+          ) : script.tie ? (
+            <span className="chip" style={{ ...TONE.mid, fontSize: 14 }}>Level</span>
           ) : null}
           <span className="chip" style={{ ...TONE.mid, fontSize: 14 }}>{script.activityName}</span>
         </div>
@@ -74,9 +82,33 @@ export function ResultCard({ script, caption, captionPending, onReplay, onClose,
           </div>
         </div>
 
-        {script.lines.length > 0 && (
+        {tiedTeams.length >= 2 && (
+          <div className="mt-3.5 flex items-stretch gap-2" aria-label={`Level: ${tiedTeams.map(t => t.label).join(' and ')}`}>
+            {tiedTeams.slice(0, 2).map((t, i) => (
+              <div key={`${t.label}-${i}`} className="contents">
+                {i === 1 && (
+                  <span aria-hidden className="self-center text-[28px] font-black leading-none">
+                    =
+                  </span>
+                )}
+                <div className="score-row min-w-0 flex-1 flex-col items-start" style={{ gap: 6, padding: '8px 10px', border: `2px solid ${INK}`, boxShadow: `0 3px 0 ${INK}` }}>
+                  <span className="score-row-name flex items-center gap-1.5" style={{ fontSize: 17 }}>
+                    {/* Team colour is data, not styling. */}
+                    <span aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ background: t.color ?? 'hsl(var(--muted-foreground))', boxShadow: `0 0 0 2px ${INK}` }} />
+                    <span className="truncate">{t.label}</span>
+                  </span>
+                  <span className="chip tabular whitespace-nowrap" style={{ ...TONE.mid, fontSize: 14, fontWeight: 900, padding: '3px 10px' }}>
+                    {t.value}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {lines.length > 0 && (
           <ol className={cn('mt-3.5 grid', dense ? 'gap-2' : 'gap-2.5')}>
-            {script.lines.slice(0, 8).map((l, i) => {
+            {lines.slice(0, 8).map((l, i) => {
               if (l.more) {
                 return (
                   <li key={`more-${i}`} className="py-0.5 text-center text-sm font-extrabold text-[hsl(var(--surface-ink-2))]">
@@ -110,9 +142,9 @@ export function ResultCard({ script, caption, captionPending, onReplay, onClose,
           </ol>
         )}
 
-        {script.teamLines.length > 0 && (
+        {script.teamLines.length > tiedTeams.length && (
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {script.teamLines.slice(0, 6).map((t, i) => (
+            {script.teamLines.slice(tiedTeams.length ? 2 : 0, 6).map((t, i) => (
               <span
                 key={`${t.label}-${i}`}
                 className="chip"
@@ -140,4 +172,24 @@ export function ResultCard({ script, caption, captionPending, onReplay, onClose,
       </div>
     </div>
   );
+}
+
+/** The teams level at the top of a tie (stored payloads may predate `points`: then the top two). */
+function levelTeams(teamLines: RecapResultLine[]): RecapResultLine[] {
+  const top = teamLines[0];
+  if (!top) return [];
+  const level = top.points != null ? teamLines.filter(t => t.points === top.points) : teamLines.filter(t => t.value === top.value);
+  return (level.length >= 2 ? level : teamLines.slice(0, 2)).map(t => ({ ...t, tone: 'mid' as const }));
+}
+
+/** Rows for an individual tie: everyone level with first loses the winner's crown and colour. */
+function levelRows(lines: RecapResultLine[]): RecapResultLine[] {
+  const top = lines.find(l => !l.more);
+  if (!top) return lines;
+  let level = true;
+  return lines.map(l => {
+    if (l.more) return l;
+    level = level && l.value === top.value;
+    return level ? { ...l, tone: 'mid' as const } : l;
+  });
 }

@@ -29,12 +29,17 @@ import {
 } from '@/lib/playerSession';
 import { registerTeamColors, teamColor } from '@/components/avatar/traits';
 import { FinalCard } from '@/components/player/FinalCard';
+import { PlayerProfileSheet } from '@/components/player/PlayerProfileSheet';
+import { StatsSection } from '@/components/player/PlayerStats';
+import { byWins, computePlayerStats, computeTeamStats, type PlayerStats } from '@/lib/playerStats';
+import { fetchScoringRules, type ScoringRules } from '@/lib/teamScores';
 import Play from './Play';
 
 type Team = Pick<Tables<'teams'>, 'id' | 'name' | 'captain' | 'total_score' | 'created_at'>;
 type Participant = Pick<Tables<'participants'>, 'id' | 'name' | 'team_id' | 'avatar'>;
-type Activity = Pick<Tables<'activities'>, 'id' | 'name' | 'type' | 'format' | 'completed' | 'winner' | 'created_at'>;
-type Score = Pick<Tables<'scores'>, 'activity_id' | 'team_id' | 'participant_id' | 'points_earned' | 'score_type' | 'individual_score' | 'created_at'>;
+type Activity = Pick<Tables<'activities'>, 'id' | 'name' | 'type' | 'format' | 'completed' | 'winner' | 'created_at' | 'unit' | 'individual_bonuses'>;
+type Score = Pick<Tables<'scores'>, 'activity_id' | 'team_id' | 'participant_id' | 'points_earned' | 'score_type' | 'individual_score' | 'value' | 'created_at'>;
+type Match = Pick<Tables<'matches'>, 'activity_id' | 'player1_id' | 'player2_id' | 'player1b_id' | 'player2b_id' | 'winner_id'>;
 type Competition = Pick<Tables<'competitions'>, 'id' | 'name' | 'code' | 'theme' | 'status'>;
 type TriviaSession = Pick<Tables<'trivia_sessions'>, 'id' | 'status' | 'updated_at' | 'created_at'>;
 
@@ -43,6 +48,8 @@ interface Board {
   participants: Participant[];
   activities: Activity[];
   scores: Score[];
+  matches: Match[];
+  rules: ScoringRules | null;
 }
 
 /** A recap this recent pops up when the phone catches up on it (tab was asleep). */
@@ -66,37 +73,6 @@ function ThemeApplier({ theme }: { theme: ThemeId }) {
 }
 
 // ---------- Derived standings ----------
-
-interface PlayerStat {
-  participant: Participant;
-  played: number;
-  wins: number;
-  podiums: number;
-}
-
-/** Per player: individual events played, wins (1st) and podiums (top 3), ties sharing a place. */
-function playerStats(board: Board): PlayerStat[] {
-  const byId = new Map(board.participants.map(p => [p.id, { participant: p, played: 0, wins: 0, podiums: 0 }]));
-  const completed = new Set(board.activities.filter(a => a.completed).map(a => a.id));
-  const perActivity = new Map<string, Score[]>();
-  for (const s of board.scores) {
-    if (s.score_type !== 'individual' || !s.participant_id || s.individual_score === null || !completed.has(s.activity_id)) continue;
-    perActivity.set(s.activity_id, [...(perActivity.get(s.activity_id) ?? []), s]);
-  }
-  for (const rows of perActivity.values()) {
-    for (const r of rows) {
-      const stat = byId.get(r.participant_id!);
-      if (!stat) continue;
-      const place = 1 + rows.filter(o => (o.individual_score ?? 0) > (r.individual_score ?? 0)).length;
-      stat.played += 1;
-      if (place === 1) stat.wins += 1;
-      if (place <= 3) stat.podiums += 1;
-    }
-  }
-  return [...byId.values()].sort(
-    (a, b) => b.wins - a.wins || b.podiums - a.podiums || b.played - a.played || a.participant.name.localeCompare(b.participant.name),
-  );
-}
 
 interface RecentResult {
   activity: Activity;
@@ -402,13 +378,14 @@ function SignedInHome({
   const [editingAvatar, setEditingAvatar] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [showAllResults, setShowAllResults] = useState(false);
+  const [profileId, setProfileId] = useState<string | null>(null);
   const competitionId = competition.id;
 
   // ---------- Board data ----------
   const loadBoard = useCallback(async () => {
     const [{ data: teams, error: e1 }, { data: activities, error: e2 }] = await Promise.all([
       supabase.from('teams').select('id, name, captain, total_score, created_at').eq('competition_id', competitionId).order('created_at').order('id'),
-      supabase.from('activities').select('id, name, type, format, completed, winner, created_at').eq('competition_id', competitionId).order('created_at'),
+      supabase.from('activities').select('id, name, type, format, completed, winner, created_at, unit, individual_bonuses').eq('competition_id', competitionId).order('created_at'),
     ]);
     if (e1 || e2) {
       console.error('Error loading scoreboard:', e1 ?? e2);
@@ -416,19 +393,30 @@ function SignedInHome({
     }
     const teamIds = (teams ?? []).map(t => t.id);
     const activityIds = (activities ?? []).filter(a => a.completed).map(a => a.id);
-    const [{ data: participants }, { data: scores }] = await Promise.all([
+    const [{ data: participants }, { data: scores }, { data: matches }, rules] = await Promise.all([
       teamIds.length
         ? supabase.from('participants').select('id, name, team_id, avatar').in('team_id', teamIds).order('name')
         : Promise.resolve({ data: [] as Participant[] }),
       activityIds.length
         ? supabase
             .from('scores')
-            .select('activity_id, team_id, participant_id, points_earned, score_type, individual_score, created_at')
+            .select('activity_id, team_id, participant_id, points_earned, score_type, individual_score, value, created_at')
             .in('activity_id', activityIds)
         : Promise.resolve({ data: [] as Score[] }),
+      activityIds.length
+        ? supabase
+            .from('matches')
+            .select('activity_id, player1_id, player2_id, player1b_id, player2b_id, winner_id')
+            .in('activity_id', activityIds)
+        : Promise.resolve({ data: [] as Match[] }),
+      // Bonus sizes for player points; the defaults when the host never changed them.
+      fetchScoringRules(competitionId).catch(() => null),
     ]);
     registerTeamColors((teams ?? []).map(t => t.id));
-    setBoard({ teams: teams ?? [], activities: activities ?? [], participants: participants ?? [], scores: scores ?? [] });
+    setBoard({
+      teams: teams ?? [], activities: activities ?? [], participants: participants ?? [], scores: scores ?? [],
+      matches: matches ?? [], rules,
+    });
   }, [competitionId]);
 
   const fetchTrivia = useCallback(async () => {
@@ -564,11 +552,26 @@ function SignedInHome({
     const ids = new Set((board?.teams ?? []).map(t => t.id));
     return (id: string | null | undefined) => (id && ids.has(id) ? teamColor(id) : '#4b4f63');
   }, [board]);
-  const stats = useMemo(() => (board ? playerStats(board) : []), [board]);
+  // Player portal stats: recomputed whenever the live board reloads.
+  const statsById = useMemo(() => (board ? computePlayerStats(board) : new Map<string, PlayerStats>()), [board]);
+  const stats = useMemo(() => [...statsById.values()].sort(byWins), [statsById]);
   const results = useMemo(() => (board ? recentResults(board) : []), [board]);
   const me = board?.participants.find(p => p.id === identity.participantId);
-  const myStat = stats.find(s => s.participant.id === identity.participantId);
+  const myStat = statsById.get(identity.participantId) ?? null;
   const myTeam = sortedTeams.find(t => t.id === (me?.team_id ?? identity.teamId));
+  const myTeamStats = useMemo(
+    () => (board && myTeam ? computeTeamStats(board, statsById, myTeam.id) : null),
+    [board, statsById, myTeam],
+  );
+  const avatarOf = useCallback(
+    (id: string) => {
+      const row = board?.participants.find(p => p.id === id);
+      return row ? row.avatar : id === identity.participantId ? identity.avatar : null;
+    },
+    [board, identity.participantId, identity.avatar],
+  );
+  const profile = profileId ? statsById.get(profileId) ?? null : null;
+  const profileTeam = profile ? sortedTeams.find(t => t.id === profile.participant.team_id) ?? null : null;
   const myTeamRank = myTeam ? 1 + sortedTeams.filter(t => t.total_score > myTeam.total_score).length : 0;
   const leader = sortedTeams[0];
   const gap = myTeam && leader
@@ -682,8 +685,8 @@ function SignedInHome({
               </div>
               <div className="mt-4 grid grid-cols-3 gap-2.5">
                 <StatTile label="Team pts" value={myTeam?.total_score ?? 0} tone="blue" />
-                <StatTile label="Wins" value={myStat?.wins ?? 0} tone="red" />
-                <StatTile label="Podiums" value={myStat?.podiums ?? 0} tone="green" />
+                <StatTile label="Your pts" value={myStat?.points ?? 0} tone="red" />
+                <StatTile label="Wins" value={myStat?.wins ?? 0} tone="green" />
               </div>
               {myTeam && sortedTeams.length > 1 && (
                 <p className="mt-4 text-base font-semibold" data-testid="team-position">
@@ -746,6 +749,19 @@ function SignedInHome({
                 </ol>
               )}
             </section>
+
+            {/* Player portal stats: you, your team, anyone. Tapping a player opens their profile. */}
+            <StatsSection
+              me={myStat}
+              team={myTeamStats}
+              captain={myTeam?.captain}
+              teams={sortedTeams}
+              players={statsById}
+              colourOf={colourOf}
+              avatarOf={avatarOf}
+              meId={identity.participantId}
+              onOpen={setProfileId}
+            />
 
             {/* Recent results */}
             <section className="surface p-4" data-testid="recent-results">
@@ -811,28 +827,31 @@ function SignedInHome({
                     const place = 1 + stats.filter(o => o.wins > s.wins || (o.wins === s.wins && o.podiums > s.podiums)).length;
                     const mine = s.participant.id === identity.participantId;
                     return (
-                      <li
-                        key={s.participant.id}
-                        className="score-row !gap-3 !px-4"
+                      <li key={s.participant.id}>
+                      <button
+                        type="button"
+                        onClick={() => setProfileId(s.participant.id)}
+                        className="score-row w-full !gap-3 !px-4 text-left"
                         data-leader={(place === 1 && s.wins > 0) || undefined}
                         data-testid={mine ? 'my-standing' : undefined}
                       >
                         <span className="score-row-rank tabular !w-6 !text-2xl">{place}</span>
-                        <PlayerAvatarSlot name={s.participant.name} teamId={s.participant.team_id} avatar={s.participant.avatar} size={36} color={colourOf(s.participant.team_id)} />
-                        <div className="min-w-0 flex-1">
-                          <p className="score-row-name !text-lg">
+                        <PlayerAvatarSlot name={s.participant.name} teamId={s.participant.team_id} avatar={avatarOf(s.participant.id)} size={36} color={colourOf(s.participant.team_id)} />
+                        <span className="min-w-0 flex-1">
+                          <span className="score-row-name !text-lg">
                             <span className="min-w-0 truncate">{s.participant.name}</span>
-                          </p>
-                          <p className="score-row-players flex flex-wrap gap-x-3">
+                          </span>
+                          <span className="score-row-players flex flex-wrap gap-x-3">
                             {mine && <span className="font-extrabold">You</span>}
                             <span className="tabular">{s.podiums} {s.podiums === 1 ? 'podium' : 'podiums'}</span>
                             <span className="tabular">{s.played} played</span>
-                          </p>
-                        </div>
+                          </span>
+                        </span>
                         <span className="score-row-score tabular">
                           {s.wins}
                           <span className="score-row-unit">{s.wins === 1 ? 'win' : 'wins'}</span>
                         </span>
+                      </button>
                       </li>
                     );
                   })}
@@ -885,6 +904,17 @@ function SignedInHome({
 
       {recapLayer}
 
+      <PlayerProfileSheet
+        stats={profile}
+        team={profileTeam}
+        teamRank={profileTeam ? 1 + sortedTeams.filter(t => t.total_score > profileTeam.total_score).length : 0}
+        captain={!!profile && !!profileTeam && profileTeam.captain.trim().toLowerCase() === profile.participant.name.trim().toLowerCase()}
+        avatar={profile ? avatarOf(profile.participant.id) : null}
+        color={colourOf(profile?.participant.team_id)}
+        self={profile?.participant.id === identity.participantId}
+        onClose={() => setProfileId(null)}
+      />
+
       <AvatarEditorSlot
         open={editingAvatar}
         onClose={() => setEditingAvatar(false)}
@@ -920,7 +950,7 @@ function SignedInHome({
 function StatTile({ label, value, tone }: { label: string; value: number; tone: 'red' | 'blue' | 'yellow' | 'green' }) {
   return (
     <div className="stat-tile" data-tone={tone}>
-      <span className="stat-tile-value tabular">{value}</span>
+      <span className="stat-tile-value tabular !text-[1.875rem]">{value}</span>
       <span className="stat-tile-label">{label}</span>
     </div>
   );

@@ -2,8 +2,8 @@
 import { partOrigins } from '@/components/avatar/rigSpec';
 import { BarBackdrop, Dust, Floorboards, HeldChair, INK, P } from '../art';
 import { EASE } from '../director';
-import type { SceneDef } from '../sceneKit';
-import { FLOOR, crowdReact, duelIntro, duelLayout, squareUp } from './common';
+import { celebrate, type SceneDef } from '../sceneKit';
+import { FLOOR, crowdReact, duelIntro, duelLayout, pickV, squareUp } from './common';
 
 const CHAIR = '#a5642e';
 
@@ -57,8 +57,8 @@ export const brawl: SceneDef = {
     </g>
   ),
   impacts: script => [
-    { id: 'pow', text: 'POW!', color: '#ffffff', burst: '#e21b3c', x: 60, y: 40, size: 0.17, rot: -10 },
-    { id: 'ko', text: 'K.O.', color: '#ffd23f', burst: null, x: 50, y: 30, wy: 170, size: 0.24, rot: -4 },
+    { id: 'pow', text: pickV(script, 'pow', ['POW!', 'WHAM!', 'BONK!']), color: '#ffffff', burst: '#e21b3c', x: 60, y: 40, size: 0.17, rot: -10 },
+    { id: 'ko', text: pickV(script, 'ko', ['K.O.', 'LIGHTS OUT', 'NIGHT NIGHT']), color: '#ffd23f', burst: null, x: 50, y: 30, wy: 170, size: 0.24, rot: -4 },
     { id: 'jab', text: 'swish', color: '#ffffff', burst: null, x: 42, y: 50, size: 0.07, rot: 8 },
     { id: 'chair', text: `${script.heroes[0].name.split(' ')[0]} found a chair`, color: '#ffd23f', burst: null, x: 30, y: 26, wy: 150, size: 0.055, rot: -4 },
   ],
@@ -95,7 +95,8 @@ export const brawl: SceneDef = {
     // Wind-up, then the slow-mo swing.
     c.rot('hero', { 'arm-r-upper': -212, torso: -16, 'arm-l-upper': 190 }, 3150, 260, EASE.out);
     c.move('hero', { x: -16 }, 3150, 260);
-    c.cam(3200, 320, { s: 1.28, x: 20, y: -40 });
+    // Camera on the swing: a different punch-in per play.
+    c.cam(3200, 320, [{ s: 1.28, x: 20, y: -40 }, { s: 1.45, x: 60, y: -30 }, { s: 1.2, x: -20, y: -50 }][c.variant(3, 'cam')]);
     c.slowmo(3380, 3900, 0.22);
     c.rot('hero', { 'arm-r-upper': -108, torso: 20, 'arm-l-upper': 120, head: 8 }, 3410, 120, EASE.in);
     c.move('hero', { x: 34 }, 3410, 120, EASE.in);
@@ -131,16 +132,12 @@ export const brawl: SceneDef = {
     c.twKeys('victim', 'leg-r-lower', [{ r: 30 }, { r: 0 }], LAND + 500, 220, { iterations: 6 });
     c.twKeys('victim', 'foot-r', [{ r: -20 }, { r: 0 }], LAND + 500, 220, { iterations: 6 });
 
-    // Hero: blow the knuckles, flex, point and laugh.
+    // Hero: straighten up and celebrate (seeded: flex, point and laugh, cheer, shrug...).
     c.expr('hero', 'smug', LAND);
     c.rot('hero', { torso: 0, head: -6 }, LAND, 300);
-    
-    c.pose('hero', 'flex', LAND + 300, 320, EASE.back);
-    c.hop('hero', [{ y: -16, sy: 1.04 }, { y: 0, sy: 1 }], LAND + 300, 300, { iterations: 3, easing: EASE.inOut });
+    celebrate(c, 'hero', LAND + 300);
     crowdReact(c, 'h', 'cheer', LAND + 100, 1600);
     crowdReact(c, 'v', 'slump', LAND + 400);
-    c.expr('hero', 'happy', LAND + 1500);
-    c.pose('hero', 'point', LAND + 1500, 240, EASE.back);
-    c.twKeys('hero', 'torso', [{ r: -6 }, { r: 3 }], LAND + 1500, 240, { iterations: 4 });
+    c.wrap(LAND + 1650);
   },
 };

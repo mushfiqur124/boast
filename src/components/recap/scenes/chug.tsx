@@ -4,7 +4,7 @@ import { partOrigins } from '@/components/avatar/rigSpec';
 import { BarBackdrop, BarCounter, Can, Drop, INK, P } from '../art';
 import { EASE } from '../director';
 import type { SceneDef } from '../sceneKit';
-import { FLOOR, crowdReact, duelIntro, duelLayout } from './common';
+import { FLOOR, crowdReact, duelIntro, duelLayout, pickV } from './common';
 
 const COUNTER_Y = 478;
 const BEER = '#f2b632';
@@ -90,15 +90,15 @@ export const chug: SceneDef = {
       </P>
     </g>
   ),
-  impacts: () => [
+  impacts: script => [
     { id: 'c3', text: '3', color: '#ffffff', burst: null, x: 50, y: 40, size: 0.16, rot: 0 },
     { id: 'c2', text: '2', color: '#ffffff', burst: null, x: 50, y: 40, size: 0.16, rot: 0 },
     { id: 'c1', text: '1', color: '#ffffff', burst: null, x: 50, y: 40, size: 0.16, rot: 0 },
     { id: 'chug', text: 'CHUG!', color: '#ffd23f', burst: '#e21b3c', x: 50, y: 40, size: 0.16, rot: -6 },
     { id: 'glug', text: 'glug glug glug', color: '#ffffff', burst: null, x: 30, y: 30, size: 0.05, rot: -8 },
     { id: 'pfft', text: 'PFFFT', color: BEER, burst: null, x: 66, y: 36, size: 0.1, rot: 10 },
-    { id: 'crunch', text: 'CRUNCH', color: '#ffffff', burst: '#1368ce', x: 34, y: 34, size: 0.12, rot: -8 },
-    { id: 'burp', text: 'BUUURP', color: '#7bdc5a', burst: null, x: 40, y: 22, size: 0.13, rot: 6 },
+    { id: 'crunch', text: pickV(script, 'crunch', ['CRUNCH', 'CRUMPLE', 'SCRUNCH']), color: '#ffffff', burst: '#1368ce', x: 34, y: 34, size: 0.12, rot: -8 },
+    { id: 'burp', text: pickV(script, 'burp', ['BUUURP', 'BRAAAP', 'URRRP']), color: '#7bdc5a', burst: null, x: 40, y: 22, size: 0.13, rot: 6 },
   ],
   play: c => {
     duelIntro(c, 1100);
@@ -173,5 +173,6 @@ export const chug: SceneDef = {
     c.shake(SL + 700, 8, 220);
     c.twKeys('victim', 'torso', [{ r: 58 }, { r: 62 }], SL + 1200, 900, { iterations: 3 });
     crowdReact(c, 'v', 'slump', SL + 800);
+    c.wrap(Math.max(BU + 1100, SL + 1700));
   },
 };

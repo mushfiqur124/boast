@@ -1,8 +1,8 @@
 // Slap fight: polite slap, angrier slap, flurry, then a windmill slap that spins the loser into a heap.
 import { BarBackdrop, Floorboards, Handprint, P, Star } from '../art';
 import { EASE } from '../director';
-import type { PlayCtx, SceneDef } from '../sceneKit';
-import { FLOOR, crowdReact, duelIntro, duelLayout } from './common';
+import { celebrate, type PlayCtx, type SceneDef } from '../sceneKit';
+import { FLOOR, crowdReact, duelIntro, duelLayout, pickV } from './common';
 
 const HERO_X = 300;
 const VICTIM_X = 420;
@@ -52,7 +52,7 @@ export const slapFight: SceneDef = {
       <Floorboards y={FLOOR - 20} color="#6b3b7d" line="#55306a" />
     </g>
   ),
-  impacts: () => [
+  impacts: script => [
     { id: 's1', text: 'slap', color: '#ffffff', burst: null, x: 58, y: 44, size: 0.06, rot: -8 },
     { id: 's2', text: 'SLAP!', color: '#ffd23f', burst: null, x: 40, y: 42, size: 0.09, rot: 8 },
     { id: 's3', text: 'SLAP!!', color: '#ff7bd0', burst: null, x: 61, y: 40, size: 0.12, rot: -10 },
@@ -60,8 +60,8 @@ export const slapFight: SceneDef = {
     { id: 'f2', text: 'slap', color: '#ffffff', burst: null, x: 57, y: 52, size: 0.06, rot: -14 },
     { id: 'f3', text: 'slap', color: '#ffffff', burst: null, x: 41, y: 55, size: 0.06, rot: 6 },
     { id: 'f4', text: 'slap', color: '#ffffff', burst: null, x: 60, y: 33, size: 0.06, rot: -4 },
-    { id: 'whap', text: 'WHAP!!!', color: '#ffffff', burst: '#e21b3c', x: 60, y: 40, size: 0.17, rot: -8 },
-    { id: 'down', text: 'Down bad', color: '#ffd23f', burst: null, x: 50, y: 26, wy: 160, size: 0.1, rot: -3 },
+    { id: 'whap', text: pickV(script, 'whap', ['WHAP!!!', 'SMACK!!', 'KAPOW!']), color: '#ffffff', burst: '#e21b3c', x: 60, y: 40, size: 0.17, rot: -8 },
+    { id: 'down', text: pickV(script, 'down', ['Down bad', 'Seeing stars', 'Night night']), color: '#ffd23f', burst: null, x: 50, y: 26, wy: 160, size: 0.1, rot: -3 },
   ],
   play: c => {
     duelIntro(c, 1200);
@@ -111,7 +111,7 @@ export const slapFight: SceneDef = {
     c.twKeys('hero', 'arm-r-upper', [{ r: -400 }, { r: -760 }, { r: -812 }], W + 200, 440, { easing: EASE.in, offsets: [0.55, 0.85] });
     c.move('hero', { x: 26 }, W + 520, 120, EASE.in);
     const HIT = W + 640;
-    c.cam(W + 300, 320, { s: 1.3, x: 0, y: -60 });
+    c.cam(W + 300, 320, [{ s: 1.3, x: 0, y: -60 }, { s: 1.5, x: 40, y: -50 }, { s: 1.2, x: -30, y: -40 }][c.variant(3, 'cam')]);
     c.slowmo(HIT - 60, HIT + 420, 0.2);
     c.flash(HIT);
     c.shake(HIT, 26, 520);
@@ -142,14 +142,13 @@ export const slapFight: SceneDef = {
     crowdReact(c, 'h', 'laugh', HEAP, 1600);
     crowdReact(c, 'v', 'slump', HEAP + 200);
 
-    // Hero: blow on the palm, wipe it on the shirt, shrug.
+    // Hero: blow on the palm, then a seeded celebration.
     c.expr('hero', 'smug', HEAP);
     c.move('hero', { x: 0 }, HEAP, 400);
     c.rot('hero', { 'arm-r-upper': -150, 'arm-r-lower': -95, torso: 0, head: 6 }, HEAP + 100, 300, EASE.back);
     c.twKeys('hero', 'hand-r', [{ r: -20 }, { r: 10 }], HEAP + 400, 200, { iterations: 3 });
-    c.rot('hero', { 'arm-r-upper': -24, 'arm-r-lower': -60 }, HEAP + 1100, 250);
-    c.twKeys('hero', 'arm-r-lower', [{ r: -80 }, { r: -50 }], HEAP + 1350, 180, { iterations: 3 });
-    c.pose('hero', 'shrug', HEAP + 1950, 260, EASE.back);
-    c.expr('hero', 'happy', HEAP + 1950);
+    c.pose('hero', 'stand', HEAP + 1000, 200, EASE.out);
+    celebrate(c, 'hero', HEAP + 1200);
+    c.wrap(HEAP + 2400);
   },
 };

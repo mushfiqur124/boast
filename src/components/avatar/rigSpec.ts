@@ -145,7 +145,15 @@ export function partOrigins(build: Build = 'regular'): Record<PartName, Point> {
   };
 }
 
-export const EXPRESSIONS = ['neutral', 'happy', 'smug', 'angry', 'shocked', 'sad', 'ko'] as const;
+/**
+ * Facial expressions. `neutral` and `happy` are drawn a little differently per person (seeded
+ * from the traits), so a row of avatars doesn't share one face. `ko` stays last: the editor
+ * cycles every expression but the last one.
+ *   laugh: eyes squeezed into arcs, mouth wide open   determined: narrowed eyes, set jaw
+ *   wink: one eye shut, lopsided grin                 cry: eyes shut, wailing, tear streams
+ *   nervous: wide eyes, tiny pupils, teeth-clenched grimace, sweat drop
+ */
+export const EXPRESSIONS = ['neutral', 'happy', 'smug', 'angry', 'shocked', 'sad', 'laugh', 'determined', 'wink', 'cry', 'nervous', 'ko'] as const;
 export type Expression = (typeof EXPRESSIONS)[number];
 
 /** Static body poses. Each is a set of part rotations in degrees (facing right). */

@@ -10,6 +10,17 @@ import type { RecapActor, RecapScript, SceneId } from './types';
 /** World (stage) size in px. Scenes lay out in this space; it is scaled to fit the screen. */
 export const WORLD = { w: 720, h: 640, /** Width that must stay visible on narrow screens. */ safeW: 560 } as const;
 
+/** A world-space box (px) that must stay on screen; the stage centres it and scales it to fit. */
+export interface FocusBox {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/** Default framing: the phone-safe middle of the world, from above the heads down to the feet. */
+export const DEFAULT_FOCUS: FocusBox = { x0: (WORLD.w - WORLD.safeW) / 2, x1: (WORLD.w + WORLD.safeW) / 2, y0: 130, y1: 600 };
+
 export interface PropSpec {
   /** Rig part to attach to (rendered inside it, in rig units). */
   part: PartName;
@@ -46,8 +57,12 @@ export interface ImpactSpec {
   color: string;
   /** Burst colour behind the text, or null for none. */
   burst?: string | null;
-  /** Position in % of the screen. */
+  /** x in % of the screen width. */
   x: number;
+  /**
+   * Height as a % of a 1280x800 host screen (legacy); mapped onto the set, so the word stays
+   * by the same part of the scene on any screen. Prefer `wy`.
+   */
   y: number;
   /**
    * Optional vertical anchor in world px (0-640) instead of `y`: the word then stays on the
@@ -76,6 +91,12 @@ export interface SceneDef {
   /** Where the title stamp sits (default x 50, y 38%). */
   titleAt?: { x?: number; y?: number; wy?: number; size?: number };
   backdrop: SceneBackdrop;
+  /**
+   * The part of the world the action happens in (default DEFAULT_FOCUS). It is scaled to fit
+   * the screen and centred in it, so phones and wide host screens both see the whole action.
+   * May depend on the script (e.g. field size).
+   */
+  focus?: FocusBox | ((script: RecapScript) => FocusBox);
   layout: (script: RecapScript) => ActorSpec[];
   /** World-space SVG behind the actors (viewBox 0 0 720 640, overflow visible). */
   Back?: FC<{ script: RecapScript }>;
@@ -140,6 +161,18 @@ export interface PlayCtx {
   /** Show / hide an element (opacity). */
   show: (el: Element | null, at: number, dur?: number) => void;
   hide: (el: Element | null, at: number, dur?: number) => void;
+  /**
+   * The scene's last beat: the stage ends here (plus a short hold) even if idle loops, sweat
+   * drips or crowd bounces were scheduled past it, so there is no dead air before the card.
+   */
+  wrap: (at: number) => void;
+  /** Scene time set by wrap(), if any. */
+  wrapAt: () => number | null;
+  /**
+   * A seeded choice for this play (0..n-1). `salt` keeps different choices in one scene
+   * independent, e.g. variant(3, 'cam') and variant(4, 'end').
+   */
+  variant: (n: number, salt: string) => number;
 }
 
 export interface StageRefs {
@@ -191,6 +224,7 @@ export function createPlayCtx(d: Director, script: RecapScript, specs: ActorSpec
   const rot: PlayCtx['rot'] = (key, parts, at, dur, ease) => {
     for (const [name, r] of Object.entries(parts) as [PartName, number][]) d.to(part(key, name), { r }, at, dur, ease);
   };
+  let wrapAt: number | null = null;
   const impactSeen = new Set<string>();
   const queued: { id: string; at: number; hold: number }[] = [];
   const popImpact = (id: string, at: number, hold: number) => {
@@ -279,7 +313,19 @@ export function createPlayCtx(d: Director, script: RecapScript, specs: ActorSpec
     slowmo: (from, to, rate) => d.slowmo(from, to, rate),
     show: (el, at, dur = 120) => d.to(prep(el), { o: 1 }, at, dur, EASE.out),
     hide: (el, at, dur = 120) => d.to(prep(el), { o: 0 }, at, dur, EASE.out),
+    wrap: at => {
+      wrapAt = Math.max(wrapAt ?? 0, at);
+    },
+    wrapAt: () => wrapAt,
+    variant: (n, salt) => seeded(script.seed, salt) % Math.max(1, n),
   };
+}
+
+/** Stable small hash of a seed and a salt (so each choice in a scene varies on its own). */
+export function seeded(seed: number, salt: string) {
+  let h = (seed * 2654435761) >>> 0;
+  for (let i = 0; i < salt.length; i++) h = Math.imul(h ^ salt.charCodeAt(i), 16777619) >>> 0;
+  return (h ^ (h >>> 13)) >>> 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -337,6 +383,43 @@ export function react(c: PlayCtx, key: string, kind: 'cheer' | 'shock' | 'slump'
   } else {
     c.expr(key, 'sad', at);
     c.pose(key, 'slump', at, 500, EASE.inOut);
+  }
+}
+
+/**
+ * The winner's closing celebration, picked per play so the same scene ends differently:
+ * flex and bounce, point and laugh, both fists up with a jump, a smug shrug, or brushing the
+ * shoulders off. Starts at `at`, lasts about 1.2 s. Expects the actor standing upright.
+ */
+export function celebrate(c: PlayCtx, key: string, at: number, pickIndex?: number) {
+  if (!c.has(key)) return;
+  const kind = pickIndex ?? c.variant(5, `celebrate:${key}`);
+  if (kind === 0) {
+    c.pose(key, 'flex', at, 300, EASE.back);
+    c.expr(key, 'happy', at);
+    c.hop(key, [{ y: -16, sy: 1.04 }, { y: 0, sy: 1 }], at, 300, { iterations: 3, easing: EASE.inOut });
+    c.expr(key, 'smug', at + 900);
+  } else if (kind === 1) {
+    c.pose(key, 'point', at, 240, EASE.back);
+    c.expr(key, 'happy', at);
+    c.twKeys(key, 'torso', [{ r: -7 }, { r: 3 }], at, 240, { iterations: 4 });
+    c.twKeys(key, 'head', [{ r: -10 }, { r: 0 }], at, 240, { iterations: 4 });
+  } else if (kind === 2) {
+    c.pose(key, 'cheer', at, 220, EASE.back);
+    c.expr(key, 'happy', at);
+    c.hop(key, [{ y: -34 }, { y: 0 }], at + 80, 380, { iterations: 3, easing: EASE.inOut });
+  } else if (kind === 3) {
+    c.pose(key, 'shrug', at, 260, EASE.back);
+    c.expr(key, 'smug', at);
+    c.twKeys(key, 'head', [{ r: 12 }, { r: 6 }], at + 260, 400, { iterations: 2 });
+  } else {
+    // Brush off each shoulder, chin up.
+    c.expr(key, 'smug', at);
+    c.rot(key, { 'arm-r-upper': -150, 'arm-r-lower': -120, head: -10 }, at, 200, EASE.out);
+    c.twKeys(key, 'arm-r-lower', [{ r: -150 }, { r: -105 }], at + 200, 160, { iterations: 3 });
+    c.rot(key, { 'arm-r-upper': -5, 'arm-r-lower': 8, 'arm-l-upper': 150, 'arm-l-lower': 120 }, at + 700, 200, EASE.out);
+    c.twKeys(key, 'arm-l-lower', [{ r: 150 }, { r: 105 }], at + 900, 160, { iterations: 2 });
+    c.pose(key, 'hips', at + 1250, 220, EASE.back);
   }
 }
 

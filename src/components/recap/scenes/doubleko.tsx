@@ -3,7 +3,7 @@
 import { Floorboards, INK } from '../art';
 import { EASE } from '../director';
 import type { SceneDef } from '../sceneKit';
-import { FLOOR, crowdReact, duelIntro, duelLayout, squareUp } from './common';
+import { FLOOR, crowdReact, duelIntro, duelLayout, pickV, squareUp } from './common';
 
 const HERO_X = 286;
 const VICTIM_X = 434;
@@ -25,11 +25,11 @@ export const doubleKo: SceneDef = {
       <Floorboards y={FLOOR - 20} color="#3b4a63" line="#33415a" />
     </g>
   ),
-  impacts: () => [
+  impacts: script => [
     { id: 'tick', text: 'Ding ding', color: '#ffd23f', burst: null, x: 50, y: 30, size: 0.07, rot: -4 },
     { id: 'double', text: 'DOUBLE', color: '#ffffff', burst: '#1368ce', x: 50, y: 34, size: 0.14, rot: -8 },
     { id: 'ko', text: 'K.O.', color: '#ffd23f', burst: '#e21b3c', x: 50, y: 52, size: 0.2, rot: 6 },
-    { id: 'draw', text: 'Nobody wins', color: '#ffffff', burst: null, x: 50, y: 24, size: 0.08, rot: -3 },
+    { id: 'draw', text: pickV(script, 'draw', ['Nobody wins', 'Dead even', 'Call it a draw']), color: '#ffffff', burst: null, x: 50, y: 24, size: 0.08, rot: -3 },
   ],
   play: c => {
     duelIntro(c, 1200);
@@ -43,7 +43,7 @@ export const doubleKo: SceneDef = {
       c.move(k, { x: -18 }, W, 420);
       c.twKeys(k, 'arm-r-upper', [{ r: 76 }, { r: 70 }], W + 420, 80, { iterations: 3 });
     }
-    c.cam(W + 300, 300, { s: 1.35, y: -70 });
+    c.cam(W + 300, 300, [{ s: 1.35, y: -70 }, { s: 1.55, y: -60 }, { s: 1.2, y: -50 }][c.variant(3, 'cam')]);
     const HIT = W + 760;
     c.slowmo(HIT - 80, HIT + 500, 0.2);
     for (const k of ['hero', 'victim']) {
@@ -79,5 +79,6 @@ export const doubleKo: SceneDef = {
     c.impact('draw', K + 600, 1200);
     crowdReact(c, 'h', 'slump', K + 600);
     crowdReact(c, 'v', 'slump', K + 700);
+    c.wrap(K + 1850);
   },
 };

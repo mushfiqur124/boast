@@ -3,9 +3,8 @@ import { sfx } from '@/lib/sound';
 import { useEffect, useRef, useState } from 'react';
 import { Crown } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Avatar } from '@/components/avatar/Avatar';
 import { AvatarRig, type Expression, type Pose } from '@/components/avatar/AvatarRig';
-import { parseTraits } from '@/components/avatar/traits';
+import { initialsOf, parseTraits, teamColor } from '@/components/avatar/traits';
 import { PODIUM_TIMING, fireConfetti } from './podiumFx';
 
 export interface PodiumEntry {
@@ -15,7 +14,7 @@ export interface PodiumEntry {
   points: number;
   correct: number;
   rank: number;
-  /** participants.avatar: shown standing on the block; initials when missing. */
+  /** participants.avatar: shown standing on the block; a team-colour stand-in with initials when missing. */
   avatar?: unknown;
   /** Team id, for the fallback colour. */
   colorKey?: string | null;
@@ -31,12 +30,19 @@ const CELEBRATE: Record<1 | 2 | 3, { pose: Pose; expression: Expression }> = {
 function PodiumFigure({ entry, place }: { entry: PodiumEntry; place: 1 | 2 | 3 }) {
   const traits = parseTraits(entry.avatar);
   const mood = CELEBRATE[Math.min(entry.rank, 3) as 1 | 2 | 3];
-  if (!traits) {
-    return <Avatar name={entry.name} colorKey={entry.colorKey} size={entry.rank === 1 ? 'xl' : 'lg'} className="mb-2" decorative />;
-  }
+  // Everyone stands on the block full-body: players without an avatar get the same stand-in
+  // figure the recaps use (team colour, initials on the shirt), never a lone round badge.
   return (
     <div className="-mb-1" data-testid="podium-figure">
-      <AvatarRig traits={traits} pose={mood.pose} expression={mood.expression} facing={place === 3 ? 'left' : 'right'} size={entry.rank === 1 ? 168 : 128} />
+      <AvatarRig
+        traits={traits}
+        standIn={traits ? null : teamColor(entry.colorKey ?? entry.name)}
+        standInLabel={traits ? null : initialsOf(entry.name)}
+        pose={mood.pose}
+        expression={mood.expression}
+        facing={place === 3 ? 'left' : 'right'}
+        size={entry.rank === 1 ? 168 : 128}
+      />
     </div>
   );
 }

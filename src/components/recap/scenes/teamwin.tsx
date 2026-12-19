@@ -4,11 +4,12 @@ import { partOrigins } from '@/components/avatar/rigSpec';
 import { Can, Drop, INK, P } from '../art';
 import { EASE } from '../director';
 import type { ActorSpec, PlayCtx, SceneDef } from '../sceneKit';
-import { FLOOR } from './common';
+import { FLOOR, pickV } from './common';
 
 const H = 214;
-const HERO_XS = [200, 112, 282, 40];
-const VICTIM_XS = [530, 612, 448, 690];
+// Packed tight so a full 4v4 still fits a phone without losing anyone off the edges.
+const HERO_XS = [210, 146, 274, 88];
+const VICTIM_XS = [524, 588, 460, 646];
 const BEER = '#f2d04a';
 /** Where the dogpile lands (feet end; bodies lie to the left). */
 const PILE_X = 330;
@@ -48,6 +49,13 @@ export const teamWin: SceneDef = {
   id: 'teamwin',
   title: script => `${script.winnerLabel} win`,
   backdrop: { wall: '#ffb347', floor: '#5aa83c', floorY: FLOOR - 30 },
+  // Everyone on both sides, the sun and the storm cloud: the frame hugs the two teams.
+  focus: script => {
+    const n = Math.min(4, Math.max(1, script.heroes.length));
+    const m = Math.min(4, Math.max(1, script.victims.length));
+    const half = H * 0.3;
+    return { x0: Math.min(80, Math.min(...HERO_XS.slice(0, n)) - half), x1: Math.max(640, Math.max(...VICTIM_XS.slice(0, m)) + half), y0: 40, y1: 600 };
+  },
   layout: script => {
     const out: ActorSpec[] = [];
     script.heroes.slice(0, 4).forEach((actor, i) => {
@@ -128,8 +136,8 @@ export const teamWin: SceneDef = {
   ),
   impacts: script => [
     { id: 'pop', text: 'PSSHHH', color: '#ffffff', burst: '#1368ce', x: 28, y: 30, size: 0.1, rot: -8 },
-    { id: 'pile', text: 'DOGPILE!', color: '#ffd23f', burst: '#e21b3c', x: 28, y: 44, size: 0.12, rot: -6 },
-    { id: 'champs', text: 'CHAMPS', color: '#ffd23f', burst: '#26890c', x: 28, y: 30, size: 0.11, rot: -5 },
+    { id: 'pile', text: pickV(script, 'pile', ['DOGPILE!', 'PILE ON!', 'SQUISH!']), color: '#ffd23f', burst: '#e21b3c', x: 28, y: 44, size: 0.12, rot: -6 },
+    { id: 'champs', text: pickV(script, 'champs', ['CHAMPS', 'WINNERS', 'UNDEFEATED']), color: '#ffd23f', burst: '#26890c', x: 28, y: 30, size: 0.11, rot: -5 },
     { id: 'w1', text: 'wah', color: '#ffffff', burst: null, x: 66, y: 34, size: 0.07, rot: 6 },
     { id: 'w2', text: 'wah', color: '#ffffff', burst: null, x: 74, y: 40, size: 0.06, rot: 18 },
     { id: 'w3', text: 'wahhhh', color: '#ffffff', burst: null, x: 80, y: 50, size: 0.05, rot: 38 },
@@ -188,7 +196,7 @@ export const teamWin: SceneDef = {
     // ...then the pile springs back up into a victory line, cans in the air, so the last frame
     // reads as a celebration rather than a heap of KO'd winners.
     const UP = PILE + 2600;
-    const STAND_XS = [250, 170, 330, 90];
+    const STAND_XS = [240, 172, 308, 104];
     heroes.forEach((k, i) => {
       const spec = c.specs.find(s => s.key === k)!;
       const t = UP + i * 90;
@@ -199,6 +207,7 @@ export const teamWin: SceneDef = {
     });
     c.impact('champs', UP + 300, 1000);
     c.confetti(UP + 400);
+    c.wrap(UP + 1500);
 
     // Losers: the storm rolls in, everyone sits down in it.
     const ST = 1300;

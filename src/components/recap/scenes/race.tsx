@@ -7,10 +7,10 @@ import { pick } from './common';
 
 const LANE0 = 470;
 const LANE_GAP = 22;
-const H = 232;
-const TAPE_X = 600;
+const H = 276;
+const TAPE_X = 560;
 /** Start x of the leader and the gap to each runner behind (world px). */
-const START_X = 360;
+const START_X = 300;
 const PACK_GAP = 30;
 
 function laneFloor(i: number) {
@@ -152,7 +152,7 @@ export const race: SceneDef = {
     c.d.to(c.prop('finish'), { x: -1000 }, TAPE - 1400, 1400, 'linear');
     c.d.to(c.prop('finishPosts'), { x: -1000 }, TAPE - 1400, 1400, 'linear');
     c.slowmo(TAPE - 120, TAPE + 300, 0.25);
-    c.move('hero', { x: 250 }, TAPE - 600, 700, EASE.in);
+    c.move('hero', { x: 200 }, TAPE - 600, 700, EASE.in);
     c.d.to(c.prop('tapeTop'), { r: -60, sx: 0.6 }, TAPE + 60, 300, EASE.out);
     c.flash(TAPE + 60, '#ffd23f');
     c.impact('win', TAPE + 200, 1500);
@@ -173,9 +173,9 @@ export const race: SceneDef = {
 
     // Winner: turn to the crowd and taunt.
     c.expr('hero', 'happy', STOP);
-    c.move('hero', { x: 220 }, STOP, 400, EASE.out);
+    c.move('hero', { x: 170 }, STOP, 400, EASE.out);
     const T = STOP + 600;
-    if (c.script.seed % 3 === 2) {
+    if (c.variant(3, 'taunt') === 2) {
       // Obnoxious flex, kissing the biceps.
       c.pose('hero', 'flex', T, 300, EASE.back);
       c.twKeys('hero', 'head', [{ r: 20 }, { r: -4 }], T + 400, 500, { iterations: 3 });
@@ -190,5 +190,6 @@ export const race: SceneDef = {
     }
     c.expr('hero', 'smug', T);
     c.impact('taunt', T + 160, 1100);
+    c.wrap(T + 1350);
   },
 };

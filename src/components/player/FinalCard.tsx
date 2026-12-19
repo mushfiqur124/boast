@@ -8,11 +8,15 @@ import { AvatarRig } from '@/components/avatar/AvatarRig';
 import { parseTraits } from '@/components/avatar/traits';
 import { fireConfetti } from '@/components/trivia/podiumFx';
 import { ordinal } from '@/lib/activityFormat';
+import { ChampionStage } from '@/components/celebration/CelebrationStage';
+import { planCelebration } from '@/components/celebration/plan';
+import '@/celebration.css';
 
 interface FinalTeam {
   id: string;
   name: string;
   total_score: number;
+  captain?: string | null;
 }
 
 interface FinalCardProps {
@@ -31,7 +35,11 @@ export function FinalCard({ teams, participants, me, colourOf }: FinalCardProps)
   const won = !!myTeam && champs.some(t => t.id === myTeam.id);
   const myRank = myTeam ? 1 + teams.filter(t => t.total_score > myTeam.total_score).length : 0;
   const traits = parseTraits(me.avatar);
-  const champMembers = participants.filter(p => champs.some(t => t.id === p.team_id)).slice(0, 10);
+  const champMembers = participants
+    .filter(p => champs.some(t => t.id === p.team_id))
+    .slice(0, 10)
+    .map(p => ({ ...p, colour: colourOf(p.team_id) }));
+  const plan = planCelebration(champMembers.length, 0, false);
 
   const fired = useRef(false);
   useEffect(() => {
@@ -62,7 +70,7 @@ export function FinalCard({ teams, participants, me, colourOf }: FinalCardProps)
         <span className="min-w-0 break-words">{headline}</span>
       </h1>
       <div className="relative flex w-full items-end gap-4">
-        <div className="shrink-0" style={{ width: 96, height: traits ? 170 : 96 }}>
+        <div className="cele-me shrink-0" data-won={won ? '' : undefined} style={{ width: 96, height: traits ? 170 : 96 }}>
           {traits ? (
             <AvatarRig
               traits={traits}
@@ -93,18 +101,17 @@ export function FinalCard({ teams, participants, me, colourOf }: FinalCardProps)
       </div>
       {champMembers.length > 0 && (
         <div className="relative w-full">
-          <h2 className="text-lg font-extrabold">Champions</h2>
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {champMembers.map(p => (
-              <li
-                key={p.id}
-                className="flex items-center gap-1.5 rounded-full bg-[hsl(var(--paper))] py-0.5 pl-0.5 pr-2.5 text-sm font-bold text-[hsl(var(--surface-ink))]"
-              >
-                <Avatar traits={p.avatar} name={p.name} color={colourOf(p.team_id)} size="xs" decorative />
-                {p.name}
-              </li>
-            ))}
-          </ul>
+          <h2 className="text-lg font-extrabold">{tie ? 'Co-champions' : 'Champions'}</h2>
+          <ChampionStage
+            members={champMembers}
+            captain={tie ? null : top.captain}
+            colour={colourOf(top.id)}
+            delays={plan.winners.map(ms => ms + 500)}
+            captainDelay={plan.captain + 500}
+            crownDelay={plan.crown + 500}
+            crowned={!tie}
+            size="phone"
+          />
         </div>
       )}
     </section>

@@ -206,9 +206,13 @@ export interface PlayerSessionState {
   refresh: () => Promise<void>;
 }
 
+/** Realtime topic admin_reset_player_code broadcasts "signed_out" on (no secrets in it). */
+export const playerSessionTopic = (participantId: string) => `player-session:${participantId}`;
+
 /**
  * The player signed in on this device for a competition. Re-checks the token on mount,
- * when the tab comes back, and every 60 s, so a code reset signs the old phone out.
+ * when the tab comes back, the moment the host resets this player's code (a Realtime
+ * broadcast from admin_reset_player_code), and every 15 s as a fallback.
  * Keeps showing the last known identity while offline.
  */
 export function usePlayerSession(competitionCode: string | undefined): PlayerSessionState {
@@ -256,9 +260,9 @@ export function usePlayerSession(competitionCode: string | undefined): PlayerSes
     const onVisible = () => document.visibilityState === 'visible' && check();
     const onChange = (e: Event) => (e as CustomEvent<string>).detail === code && check();
     const onStorage = (e: StorageEvent) => e.key === storageKey(code) && check();
-    // A "Reset code" on the admin page signs this device out within ~20 s while it is on
-    // screen; hidden tabs skip the poll and re-check the moment they become visible.
-    const id = window.setInterval(() => document.visibilityState === 'visible' && check(), 20_000);
+    // Fallback for when the reset broadcast is missed (socket down): a visible tab re-checks
+    // every 15 s; hidden tabs skip the poll and re-check the moment they become visible.
+    const id = window.setInterval(() => document.visibilityState === 'visible' && check(), 15_000);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener(SESSION_EVENT, onChange);
     window.addEventListener('storage', onStorage);
@@ -269,6 +273,28 @@ export function usePlayerSession(competitionCode: string | undefined): PlayerSes
       window.removeEventListener('storage', onStorage);
     };
   }, [check, code]);
+
+  // "Reset code" on the admin page broadcasts to this player's topic: re-check right away.
+  // The broadcast only triggers a check; player_session() decides whether we are signed out.
+  const participantId = identity?.participantId ?? null;
+  useEffect(() => {
+    if (!participantId) return;
+    let joined = false;
+    const channel = supabase
+      .channel(playerSessionTopic(participantId), { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'signed_out' }, () => {
+        check();
+      })
+      .subscribe(state => {
+        if (state !== 'SUBSCRIBED') return;
+        // Rejoined after a dropped connection: a reset sent meanwhile was missed, so check now.
+        if (joined) check();
+        joined = true;
+      });
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [participantId, check]);
 
   // Retry sooner while the first check is failing.
   useEffect(() => {

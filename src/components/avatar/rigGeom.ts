@@ -2,7 +2,7 @@
 import type { CSSProperties } from 'react';
 import type { AvatarTraits, FaceShape, HairColor, Top } from './traits';
 import { BUILD_METRICS, POSE_ROTATIONS, partOrigins, type BuildMetrics, type Expression, type PartName, type Point, type Pose } from './rigSpec';
-import { bottomHex, clothingHex, hairHex, hashString, luminance, mix, shade, skinHex } from './traits';
+import { bottomHex, clothingHex, hairHex, hashString, luminance, mix, mulberry32, shade, skinHex } from './traits';
 
 /** Ink colour for every outline. Near-black with a warm tint. */
 export const INK = '#1b1117';
@@ -126,13 +126,106 @@ export interface RigCtx {
   standIn: boolean;
   /** Stand-ins only: the person's initials, printed on the jersey (null shows "?"). */
   standInLabel: string | null;
-  /** Resting-face variant 0-3 (mouth and gaze at the neutral expression), stable per look. */
+  /** Resting-face variant 0-5 (mouth, lids and gaze at the neutral expression), stable per look. */
   rest: number;
+  /** Small per-person asymmetries, seeded from the traits (all zero / 1 for stand-ins). */
+  quirk: Quirk;
   /**
    * Light edge drawn around brows and facial hair when they would vanish into the skin (dark
    * hair on deep skin tones), or null.
    */
   featureEdge: string | null;
+}
+
+/** Per-person face quirks. Deterministic per look, so the same person reads the same everywhere. */
+export interface Quirk {
+  /** Smile variant 0-2 for `happy` (open grin, closed beam, toothy grin). */
+  smile: number;
+  /** Extra brow height per side (negative = higher), in rig units. */
+  browL: number;
+  browR: number;
+  /** Extra brow rotation (degrees, mirrored for the right brow). */
+  browTilt: number;
+  /** Eye size multiplier. */
+  eyeScale: number;
+  /** Mouth width multiplier and sideways shift. */
+  mouthW: number;
+  mouthX: number;
+  /** Resting head tilt (degrees), used by the natural stance. */
+  tilt: number;
+  /** Standing variant 0-2 for the natural stance: relaxed, hand on hip, weight shifted. */
+  stance: number;
+  /** Raw 0-1 numbers for the stance angles. */
+  a: number;
+  b: number;
+  c: number;
+}
+
+const FLAT_QUIRK: Quirk = { smile: 0, browL: 0, browR: 0, browTilt: 0, eyeScale: 1, mouthW: 1, mouthX: 0, tilt: 0, stance: 0, a: 0.5, b: 0.5, c: 0.5 };
+
+function quirkOf(t: AvatarTraits): Quirk {
+  const r = mulberry32(hashString(`${t.face}|${t.nose}|${t.eyes}|${t.brows}|${t.facialHair}|${t.hair}|${t.skin}|${t.build}|${t.glasses}`));
+  const span = (lo: number, hi: number) => lo + (hi - lo) * r();
+  const lift = span(-2.4, 1.2);
+  const asym = r() < 0.55 ? span(-2.2, 2.2) : 0;
+  return {
+    smile: Math.floor(r() * 3),
+    browL: lift + Math.max(0, asym),
+    browR: lift + Math.max(0, -asym),
+    browTilt: span(-4, 4),
+    eyeScale: span(0.92, 1.08),
+    mouthW: span(0.9, 1.12),
+    mouthX: span(-1.6, 1.6),
+    tilt: span(-5, 5),
+    stance: Math.floor(r() * 3),
+    a: r(),
+    b: r(),
+    c: r(),
+  };
+}
+
+/**
+ * Natural standing stance: weight on one leg, arms hanging at slightly different angles, head
+ * tilted. Offsets are added to the pose's rotations (only for `stand`, the others keep theirs).
+ */
+function naturalRotations(pose: Pose, q: Quirk): Partial<Record<PartName, number>> {
+  const base = POSE_ROTATIONS[pose];
+  const out: Partial<Record<PartName, number>> = { ...base };
+  const add = (k: PartName, v: number) => (out[k] = (out[k] ?? 0) + v);
+  add('head', q.tilt);
+  if (pose === 'cheer') {
+    // Fists up close beside the head, so they read inside a round avatar too.
+    out['arm-l-upper'] = 160 + q.b * 6;
+    out['arm-r-upper'] = -160 - q.c * 6;
+    out['arm-l-lower'] = 14;
+    out['arm-r-lower'] = -14;
+  }
+  if (pose !== 'stand') return out;
+  const lean = q.a < 0.5 ? -1 : 1;
+  // Weight on one leg: that hip drops, the other leg steps out a touch, feet stay flat.
+  const step = 2 + q.b * 4;
+  add(lean < 0 ? 'leg-l-upper' : 'leg-r-upper', lean * -step);
+  add(lean < 0 ? 'leg-l-lower' : 'leg-r-lower', lean * step);
+  add('torso', lean * (1 + q.c * 1.6));
+  add('head', -lean * 1.5);
+  if (q.stance === 1) {
+    // One hand on the hip.
+    out['arm-l-upper'] = 33 + q.b * 4;
+    out['arm-l-lower'] = -78 - q.c * 6;
+    add('arm-r-upper', -2 - q.a * 4);
+  } else if (q.stance === 2) {
+    // Arms loose and uneven, one elbow cocked forward.
+    add('arm-l-upper', -3 + q.b * 4);
+    add('arm-l-lower', 6 + q.c * 6);
+    add('arm-r-upper', -2 - q.a * 4);
+    add('arm-r-lower', -10 - q.b * 8);
+  } else {
+    add('arm-l-upper', q.b * 6 - 2);
+    add('arm-r-upper', -(q.c * 6 - 2));
+    add('arm-l-lower', -q.a * 10);
+    add('arm-r-lower', q.c * 10);
+  }
+  return out;
 }
 
 /**
@@ -149,7 +242,17 @@ const DYED = new Set<HairColor>(['dyed_blue', 'dyed_pink', 'dyed_green', 'dyed_p
  * Everything the rig art needs. `standIn` (a team colour hex) swaps the person for a generic
  * dummy in that team's colour, used when someone has not made an avatar yet.
  */
-export function buildCtx(t: AvatarTraits, uid: string, expression: Expression, pose: Pose, mirrored: boolean, standIn?: string | null, standInLabel?: string | null): RigCtx {
+export function buildCtx(
+  t: AvatarTraits,
+  uid: string,
+  expression: Expression,
+  pose: Pose,
+  mirrored: boolean,
+  standIn?: string | null,
+  standInLabel?: string | null,
+  natural = false,
+): RigCtx {
+  const quirk = standIn ? FLAT_QUIRK : quirkOf(t);
   const skin = standIn ? standInSkin() : skinHex(t.skin);
   const hair = hairHex(t.hairColor);
   const light = luminance(hair) > 0.35;
@@ -170,7 +273,7 @@ export function buildCtx(t: AvatarTraits, uid: string, expression: Expression, p
     m: BUILD_METRICS[t.build],
     face: FACE_GEOM[t.face],
     origins: partOrigins(t.build),
-    rotations: POSE_ROTATIONS[pose],
+    rotations: natural && !standIn ? naturalRotations(pose, quirk) : POSE_ROTATIONS[pose],
     skin,
     skinShade: shade(skin, 0.13),
     skinDeep: shade(skin, 0.3),
@@ -190,7 +293,8 @@ export function buildCtx(t: AvatarTraits, uid: string, expression: Expression, p
     hatCovers: t.headwear === 'cap' || t.headwear === 'cap_back' || t.headwear === 'beanie' || t.headwear === 'bucket' || t.headwear === 'bandana',
     standIn: !!standIn,
     standInLabel: standIn ? standInLabel?.trim().slice(0, 2).toUpperCase() || null : null,
-    rest: standIn ? 0 : hashString(`${t.face}|${t.nose}|${t.eyes}|${t.brows}|${t.facialHair}`) % 4,
+    rest: standIn ? 0 : hashString(`${t.face}|${t.nose}|${t.eyes}|${t.brows}|${t.facialHair}|${t.hair}`) % 6,
+    quirk,
     // Deep skin + dark hair: brows and beard get a soft lighter rim so the face still reads.
     featureEdge: luminance(skin) < 0.08 && Math.abs(luminance(hair) - luminance(skin)) < 0.06 ? shade(skin, -0.32) : null,
   };
