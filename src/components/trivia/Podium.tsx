@@ -1,5 +1,5 @@
 // End-of-game podium: a drumroll, then 3rd, 2nd and 1st rise in turn, then confetti.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Crown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PODIUM_TIMING, fireConfetti } from './podiumFx';
@@ -25,17 +25,19 @@ export default function Podium({ entries, onDone, instant = false }: { entries: 
   const still = instant || prefersReducedMotion();
   const [shown, setShown] = useState<number>(() => (still ? 3 : 0));
   const [done, setDone] = useState(still);
+  const timers = useRef<number[]>([]);
+  const reveal = (n: number) => setShown(s => Math.max(s, n));
 
   useEffect(() => {
     if (still) {
       onDone?.();
       return;
     }
-    const timers = [
-      window.setTimeout(() => setShown(1), PODIUM_TIMING.third),
-      window.setTimeout(() => setShown(2), PODIUM_TIMING.second),
+    timers.current = [
+      window.setTimeout(() => reveal(1), PODIUM_TIMING.third),
+      window.setTimeout(() => reveal(2), PODIUM_TIMING.second),
       window.setTimeout(() => {
-        setShown(3);
+        reveal(3);
         fireConfetti(true);
       }, PODIUM_TIMING.first),
       window.setTimeout(() => {
@@ -43,13 +45,14 @@ export default function Podium({ entries, onDone, instant = false }: { entries: 
         onDone?.();
       }, PODIUM_TIMING.done),
     ];
-    return () => timers.forEach(window.clearTimeout);
+    return () => timers.current.forEach(window.clearTimeout);
     // Runs once per mount: the show is a one-off.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const skip = () => {
     if (done) return;
+    timers.current.forEach(window.clearTimeout);
     setShown(3);
     setDone(true);
     fireConfetti(false);
@@ -57,11 +60,12 @@ export default function Podium({ entries, onDone, instant = false }: { entries: 
   };
 
   // Columns left to right: 2nd, 1st, 3rd. Index into entries by place.
+  // Empty places are left out; tied players share a rank and its colour.
   const columns = [
     { place: 2 as const, entry: entries[1], step: 2 },
     { place: 1 as const, entry: entries[0], step: 3 },
     { place: 3 as const, entry: entries[2], step: 1 },
-  ];
+  ].filter(c => c.entry);
 
   return (
     <div className="relative select-none" onClick={skip} role="presentation">
@@ -74,10 +78,15 @@ export default function Podium({ entries, onDone, instant = false }: { entries: 
       >
         {shown === 0 ? 'And the podium is...' : shown < 3 ? 'Drumroll...' : '\u00a0'}
       </p>
-      <div className="mx-auto mt-6 grid max-w-2xl grid-cols-3 items-end gap-2 sm:gap-4" data-testid="podium">
+      <div
+        className={cn('mx-auto mt-6 grid items-end gap-2 sm:gap-4', columns.length === 3 ? 'max-w-2xl grid-cols-3' : columns.length === 2 ? 'max-w-md grid-cols-2' : 'max-w-[14rem] grid-cols-1')}
+        data-testid="podium"
+      >
         {columns.map(({ place, entry, step }) => {
           const visible = !!entry && shown >= step;
-          const p = PLACE[place];
+          // Height follows the slot; colour, label and crown follow the actual (possibly tied) rank.
+          const height = PLACE[place].height;
+          const p = PLACE[Math.min(entry?.rank ?? place, 3) as 1 | 2 | 3];
           return (
             <div key={place} className="flex flex-col items-center justify-end">
               {entry && (
@@ -85,7 +94,7 @@ export default function Podium({ entries, onDone, instant = false }: { entries: 
                   className={cn('mb-3 flex min-w-0 max-w-full flex-col items-center text-center', visible ? (still ? '' : 'animate-podium-pop') : 'invisible')}
                   data-testid={`podium-${place}`}
                 >
-                  {place === 1 && <Crown className={cn('mb-1 h-8 w-8 text-[#ffb81c] sm:h-10 sm:w-10', !still && 'animate-crown-drop')} />}
+                  {entry.rank === 1 && <Crown className={cn('mb-1 h-8 w-8 text-[#ffb81c] sm:h-10 sm:w-10', !still && 'animate-crown-drop')} />}
                   <span className="max-w-full truncate text-lg font-extrabold tracking-tight sm:text-2xl">{entry.name}</span>
                   {entry.team && <span className="max-w-full truncate text-xs text-muted-foreground">{entry.team}</span>}
                   <span className="tabular mt-1 font-mono text-sm font-semibold sm:text-base">{entry.points.toLocaleString()}</span>
@@ -95,7 +104,7 @@ export default function Podium({ entries, onDone, instant = false }: { entries: 
               <div
                 className={cn(
                   'flex w-full origin-bottom flex-col items-center justify-start rounded-t-xl pt-3',
-                  p.height,
+                  height,
                   p.block,
                   p.edge,
                   entry ? (visible ? (still ? '' : 'animate-podium-rise') : 'scale-y-0') : 'opacity-25',

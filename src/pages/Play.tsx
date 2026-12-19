@@ -27,9 +27,9 @@ interface Participant {
   team_id: string;
 }
 
-const seatKey = (sessionId: string) => `boast:play:${sessionId}`;
+const seatKey = (sessionId: string) => `boast:play:${deviceId()}:${sessionId}`;
 /** Who this device last played as in a competition, to rejoin the next game automatically. */
-const lastKey = (competitionId: string) => `boast:play:last:${competitionId}`;
+const lastKey = (competitionId: string) => `boast:play:last:${deviceId()}:${competitionId}`;
 const readLast = (competitionId: string) => {
   try {
     return localStorage.getItem(lastKey(competitionId));
@@ -489,10 +489,10 @@ const Play = () => {
     const winner = ta > tb ? a : tb > ta ? b : null;
     const place = myRank || board.length + 1;
     const medal =
-      place === 1 ? { block: 'bg-[#ffb81c] text-[#3b2600] shadow-[0_6px_0_#a36b00]', title: 'You won!' }
+      place === 1 && (myEntry?.points ?? 0) > 0 ? { block: 'bg-[#ffb81c] text-[#3b2600] shadow-[0_6px_0_#a36b00]', title: 'You won!' }
       : place === 2 ? { block: 'bg-[#c9cbe0] text-[#24263a] shadow-[0_6px_0_#7d8099]', title: '2nd place!' }
       : place === 3 ? { block: 'bg-[#e0915a] text-[#3a1b06] shadow-[0_6px_0_#9a5527]', title: '3rd place!' }
-      : { block: 'bg-card text-foreground', title: place <= 5 ? 'Top 5!' : 'Good game' };
+      : { block: 'bg-card text-foreground', title: place <= 5 && (myEntry?.points ?? 0) > 0 ? 'Top 5!' : 'Good game' };
 
     if (finale === 'drumroll') {
       return (

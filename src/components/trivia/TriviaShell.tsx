@@ -57,6 +57,8 @@ export function Shell({
         <DialogPrimitive.Content
           className="fixed inset-0 z-50 flex flex-col overflow-y-auto page-bg duration-200 focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0"
           aria-describedby={undefined}
+          // Don't focus the close button on open: Space would close the host instead of advancing.
+          onOpenAutoFocus={e => e.preventDefault()}
         >
           <ThemeBackdrop />
           <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur">

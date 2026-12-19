@@ -264,11 +264,7 @@ All colors MUST be HSL.
   border-top: 6px solid hsl(262 72% 46%);
   box-shadow: 0 8px 0 hsl(262 80% 6% / 0.6);
 }
-[data-theme="party"] .bg-black\/30,
-[data-theme="party"] .bg-black\/80 {
-  background-color: hsl(262 80% 5% / 0.82);
-  backdrop-filter: none;
-}
+
 
 /* Podium finale */
 @keyframes podium-rise {
@@ -330,10 +326,6 @@ All colors MUST be HSL.
 [data-theme="party"] .border-primary.bg-primary\/10 :is(.text-primary, .text-muted-foreground, .text-foreground),
 [data-theme="party"] .border-primary.bg-primary\/5 :is(.text-primary, .text-muted-foreground, .text-foreground) {
   color: hsl(var(--primary-foreground));
-}
-[data-theme="party"] .border-primary.bg-primary\/10 .text-muted-foreground,
-[data-theme="party"] .border-primary.bg-primary\/5 .text-muted-foreground {
-  opacity: 0.8;
 }
 [data-theme="party"] .border-primary.bg-primary\/10,
 [data-theme="party"] .border-primary.bg-primary\/5 {
@@ -408,4 +400,12 @@ All colors MUST be HSL.
   background-color: transparent;
   border-color: currentColor;
   color: inherit;
+}
+
+/* Buttons inherit colour from the purple page (preflight's color: inherit), so white
+   surfaces that are buttons must set their own dark text. */
+[data-theme="party"] button.bg-card,
+[data-theme="party"] [role="radio"].bg-card,
+[data-theme="party"] button.bg-popover {
+  color: hsl(var(--card-foreground));
 }

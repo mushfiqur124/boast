@@ -496,7 +496,7 @@ const LiveTriviaHost = ({
       <Shell title={activity.name} onClose={onClose}>
         <div className="mx-auto w-full max-w-5xl flex-1 space-y-8 px-5 py-8 sm:py-12">
           <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
-            <div className="space-y-5 rounded-2xl border border-primary/25 bg-primary/5 p-6 sm:p-8">
+            <div className="space-y-5 rounded-2xl border border-border bg-card p-6 sm:p-8">
               <p className="eyebrow">Join on your phone</p>
               <p className="font-mono text-xl font-semibold tracking-tight sm:text-3xl">
                 <span className="break-all">{url.replace(/^https?:\/\//, '').replace(/[^/]+$/, '')}</span>
@@ -793,9 +793,9 @@ function Leaderboard({
     <section className="space-y-2">
       <h3 className="eyebrow">Leaderboard</h3>
       <ol data-testid="leaderboard" className="divide-y divide-border rounded-xl border border-border bg-card">
-        {rows.map((e, i) => (
+        {rows.map(e => (
           <li key={e.participant_id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-            <span className="tabular w-5 shrink-0 font-mono text-xs text-muted-foreground">{i + 1}</span>
+            <span className="tabular w-5 shrink-0 font-mono text-xs text-muted-foreground">{rankOf(board, e.participant_id)}</span>
             <span className={cn('h-2 w-2 shrink-0 rounded-full', teamOf(e.participant_id) === teamA.id ? 'bg-primary' : 'bg-warning')} />
             <span className="min-w-0 flex-1 truncate font-medium">{nameOf(e.participant_id)}</span>
             {showLast && e.last > 0 && <span className="tabular font-mono text-xs text-success">+{e.last}</span>}
