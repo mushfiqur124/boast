@@ -126,11 +126,11 @@ const Index = () => {
     { name: 'Team Arjun', score: 165, last: 'lost the arm wrestle' },
   ];
 
-  // Sticker results that pop in beside the podium crew, like a night's worth of scores.
+  // A strip of sticker results under the hero, like a night's worth of scores.
   const stickers = [
-    { tone: 0, who: 'Nikhil', what: 'beat Kostov', game: 'Arm wrestle', place: 'lg:-left-52 top-[6%] -rotate-3' },
-    { tone: 1, who: 'Team Anaf', what: '+50', game: 'Beer pong', place: 'lg:-left-44 top-[30%] rotate-2' },
-    { tone: 2, who: 'Ash', what: 'took 1st', game: 'Planks', place: 'lg:-left-56 top-[54%] -rotate-2' },
+    { tone: 0, who: 'Nikhil', what: 'beat Kostov', game: 'Arm wrestle', place: '-rotate-2' },
+    { tone: 1, who: 'Team Anaf', what: '+50', game: 'Beer pong', place: 'rotate-1' },
+    { tone: 2, who: 'Ash', what: 'took 1st', game: 'Planks', place: '-rotate-1' },
   ];
   const TONE_FILL = ['fill-[hsl(var(--k-red))]', 'fill-[hsl(var(--k-blue))]', 'fill-[hsl(var(--k-yellow))]', 'fill-[hsl(var(--k-green))]'];
 
@@ -214,25 +214,26 @@ const Index = () => {
                 className="relative h-auto w-full select-none"
                 draggable={false}
               />
-              <ul className="hidden sm:block" aria-label="Recent results">
-                {stickers.map((st, i) => (
-                  <li
-                    key={st.who}
-                    className={`absolute -left-10 flex items-center gap-2.5 whitespace-nowrap rounded-2xl bg-[hsl(var(--paper))] px-3.5 py-2.5 text-[hsl(var(--surface-ink))] shadow-[0_4px_0_hsl(var(--edge-ink)/0.45)] animate-rise-in motion-reduce:animate-none ${st.place}`}
-                    style={{ animationDelay: `${0.25 + i * 0.35}s` }}
-                  >
-                    <AnswerShape index={st.tone} className={`h-5 w-5 ${TONE_FILL[st.tone]}`} />
-                    <span className="text-[0.9375rem] font-extrabold">{st.who}</span>
-                    <span className="text-[0.9375rem] font-semibold">{st.what}</span>
-                    <span className="chip">{st.game}</span>
-                  </li>
-                ))}
-              </ul>
             </div>
           </div>
         </section>
 
-        <section className="mx-auto mt-24 grid max-w-6xl gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
+        <ul className="mx-auto mt-14 flex max-w-6xl flex-wrap justify-center gap-3 sm:gap-4" aria-label="Recent results">
+          {stickers.map((st, i) => (
+            <li
+              key={st.who}
+              className={`flex items-center gap-2.5 rounded-2xl bg-[hsl(var(--paper))] px-4 py-3 text-[hsl(var(--surface-ink))] shadow-[0_4px_0_hsl(var(--edge-ink)/0.45)] animate-rise-in motion-reduce:animate-none ${st.place}`}
+              style={{ animationDelay: `${0.25 + i * 0.2}s` }}
+            >
+              <AnswerShape index={st.tone} className={`h-5 w-5 shrink-0 ${TONE_FILL[st.tone]}`} />
+              <span className="text-base font-extrabold">{st.who}</span>
+              <span className="text-base font-semibold">{st.what}</span>
+              <span className="chip">{st.game}</span>
+            </li>
+          ))}
+        </ul>
+
+        <section className="mx-auto mt-20 grid max-w-6xl gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
           <div className="min-w-0 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h2 className="section-title">Summer Games</h2>
