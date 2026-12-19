@@ -98,7 +98,7 @@ export default function Podium({ entries, onDone, instant = false }: { entries: 
     <div className="relative select-none" onClick={skip} role="presentation">
       <p
         className={cn(
-          'text-center text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground transition-opacity duration-500',
+          'text-center text-lg font-semibold text-muted-foreground transition-opacity duration-500',
           shown === 3 ? 'opacity-0' : 'animate-drumroll',
         )}
         aria-live="polite"
@@ -140,7 +140,7 @@ export default function Podium({ entries, onDone, instant = false }: { entries: 
                 )}
               >
                 <span className="font-mono text-3xl font-black sm:text-5xl">{entry ? entry.rank : place}</span>
-                <span className="text-[11px] font-bold uppercase tracking-widest opacity-70">{p.label}</span>
+                <span className="text-sm font-bold opacity-80">{p.label}</span>
               </div>
             </div>
           );

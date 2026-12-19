@@ -640,7 +640,6 @@ const ScoreEntry = ({
     <Dialog open={true} onOpenChange={onClose}>
       <DialogContent className="max-w-7xl max-h-[90vh] overflow-y-auto">
         <DialogHeader className="space-y-2">
-          <div className="eyebrow">Enter scores</div>
           <DialogTitle className="text-xl font-semibold tracking-tight">{activity.name}</DialogTitle>
           <DialogDescription asChild>
             <div className="flex flex-wrap items-center gap-2">
@@ -682,7 +681,7 @@ const ScoreEntry = ({
                 </div>
               )}
               {isTrivia && (
-                <p className="eyebrow">Or enter the result by hand</p>
+                <p className="label">Or enter the result by hand</p>
               )}
               <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-surface-2 px-4 py-3">
                 <Label htmlFor="custom-scores" className="text-sm font-normal text-muted-foreground">
@@ -778,7 +777,7 @@ const ScoreEntry = ({
                 ) : (
                 <>
                 <div>
-                  <div className="eyebrow">{format === 'placement' ? 'Placement' : format === 'rounds' ? 'Rounds' : 'Scores'}</div>
+                  <div className="label">{format === 'placement' ? 'Placement' : format === 'rounds' ? 'Rounds' : 'Scores'}</div>
                   <h3 className="text-lg font-semibold tracking-tight">
                     {format === 'placement' ? 'Finishing places' : format === 'rounds' ? 'Rounds won' : 'Individual scores'}
                   </h3>
@@ -855,7 +854,7 @@ const ScoreEntry = ({
 
               <div className="space-y-4">
                 <div>
-                  <div className="eyebrow">Breakdown</div>
+                  <div className="label">Breakdown</div>
                   <h3 className="text-lg font-semibold tracking-tight">Team points</h3>
                 </div>
                 <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2.5">
@@ -902,7 +901,7 @@ const ScoreEntry = ({
                                 {summary.individual_bonuses.map((bonus, idx) => (
                                   <div key={idx} className="flex items-center justify-between gap-2 text-xs">
                                     <span className="min-w-0 truncate text-muted-foreground">
-                                      <span className="text-foreground">{bonus.participant}</span> · {bonus.reason}
+                                      <span className="font-semibold text-foreground">{bonus.participant}</span> {bonus.reason}
                                     </span>
                                     <span className={`tabular shrink-0 font-mono ${deltaClass(bonus.bonus)}`}>
                                       {signed(bonus.bonus)}
@@ -914,7 +913,7 @@ const ScoreEntry = ({
                           </div>
 
                           <div className="mt-3 flex items-end justify-between border-t border-border pt-3">
-                            <span className="eyebrow">Points earned</span>
+                            <span className="label">Points earned</span>
                             <span className={`tabular text-3xl font-semibold tracking-tight ${summary.final_points > 0 ? 'text-primary' : summary.final_points < 0 ? 'text-destructive' : 'text-foreground'}`}>
                               {signed(summary.final_points)}
                               <span className="ml-1 text-sm font-normal text-muted-foreground">pts</span>
@@ -929,7 +928,7 @@ const ScoreEntry = ({
               {/* Individual Leaderboard & Podium */}
               <div className="space-y-4">
                 <div>
-                  <div className="eyebrow flex items-center gap-1.5">
+                  <div className="label flex items-center gap-1.5">
                     <Trophy className="h-3.5 w-3.5" />
                     Rankings
                   </div>
@@ -985,7 +984,7 @@ const ScoreEntry = ({
                     <div className="space-y-4">
                       {/* Podium */}
                       <div className="rounded-xl border border-border bg-card p-5">
-                        <div className="eyebrow mb-4 text-center">Podium</div>
+                        <div className="label mb-4 text-center">Podium</div>
                         <div className="flex flex-wrap items-end justify-center gap-3">
                           {/* Group participants by rank for proper tie display */}
                           {[1, 2, 3].map(rank => {
@@ -1019,7 +1018,7 @@ const ScoreEntry = ({
                       {/* Rest of participants */}
                       {restOfParticipants.length > 0 && (
                         <div className="rounded-xl border border-border bg-card">
-                          <div className="eyebrow px-4 pt-4 pb-2">Other participants</div>
+                          <div className="label px-4 pt-4 pb-2">Other participants</div>
                           <div className="divide-y divide-border">
                             {restOfParticipants.map((participant) => (
                               <div key={participant.id} className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-accent">

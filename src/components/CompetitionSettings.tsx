@@ -66,8 +66,7 @@ const CompetitionSettings = ({
     <div className="mx-auto max-w-3xl space-y-8">
       <section className="space-y-4">
         <div>
-          <p className="eyebrow">Appearance</p>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight">Theme</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">Theme</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Applies to everyone in this competition: this page, the view-only link, and players' phones during live trivia.
           </p>
@@ -84,7 +83,7 @@ const CompetitionSettings = ({
                 data-testid={`theme-${t.id}`}
                 onClick={() => choose(t.id)}
                 className={cn(
-                  'group rounded-xl border bg-card p-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'group rounded-xl border bg-card p-3 text-left transition-[transform,border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   active ? 'border-primary ring-2 ring-primary/40' : 'border-border hover:border-muted-foreground/40',
                 )}
               >

@@ -146,10 +146,10 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
   }
 
   const stats = [
-    { label: 'Teams', value: teams.length, icon: Users },
-    { label: 'Participants', value: participants.length, icon: Star },
-    { label: 'Activities', value: totalActivities, icon: Target },
-    { label: 'Completed', value: completedActivities, icon: Trophy, suffix: totalActivities > 0 ? `/${totalActivities}` : undefined },
+    { label: 'teams', value: teams.length, tone: 'red' },
+    { label: 'players', value: participants.length, tone: 'blue' },
+    { label: 'activities', value: totalActivities, tone: 'yellow' },
+    { label: 'done', value: completedActivities, tone: 'green', suffix: totalActivities > 0 ? `/${totalActivities}` : undefined },
   ];
 
   // Changes whenever a result lands, so the commentary refreshes with the board.
@@ -161,97 +161,66 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
 
       {/* Stats Tiles */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {stats.map(stat => {
-          const Icon = stat.icon;
-          return (
-            <div key={stat.label} className="surface p-4">
-              <div className="flex items-center justify-between">
-                <p className="eyebrow">{stat.label}</p>
-                <Icon className="h-4 w-4 text-muted-foreground" />
-              </div>
-              <p className="mt-3 text-3xl font-semibold tracking-tight tabular">
-                {stat.value}
-                {stat.suffix && <span className="text-lg text-muted-foreground">{stat.suffix}</span>}
-              </p>
-            </div>
-          );
-        })}
+        {stats.map(stat => (
+          <div key={stat.label} className="stat-tile" data-tone={stat.tone}>
+            <span className="stat-tile-value tabular">
+              {stat.value}
+              {stat.suffix && <span className="stat-tile-suffix">{stat.suffix}</span>}
+            </span>
+            <span className="stat-tile-label">{stat.label}</span>
+          </div>
+        ))}
       </div>
 
-      {/* Leaderboard */}
-      <Card className="shadow-none">
-        <CardHeader className="p-5 pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="eyebrow">Live standings</p>
-              <CardTitle className="mt-1 text-lg font-semibold tracking-tight">Team Leaderboard</CardTitle>
-            </div>
-            <Trophy className="h-4 w-4 text-muted-foreground" />
-          </div>
-        </CardHeader>
-        <CardContent className="p-5 pt-0">
-          {teams.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">No teams registered yet</p>
-          ) : (
-            <div className="space-y-2">
-              {teams.map((team, index) => {
-                const teamMembers = getTeamMembers(team.id);
-                const isLeader = index === 0;
-                return (
-                  <div
-                    key={team.id}
-                    className={`relative flex items-center gap-4 overflow-hidden rounded-lg border px-4 py-3 transition-colors ${
-                      isLeader
-                        ? 'border-primary/25 bg-primary/10'
-                        : 'border-border bg-surface-2 hover:border-muted-foreground/30'
-                    }`}
-                  >
-                    {isLeader && <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />}
-                    <span
-                      className={`w-6 shrink-0 font-mono text-sm tabular ${isLeader ? 'text-primary' : 'text-muted-foreground'}`}
-                    >
-                      {String(index + 1).padStart(2, '0')}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <h3 className="truncate font-semibold tracking-tight">{team.name}</h3>
-                        {isLeader && <Crown className="h-4 w-4 shrink-0 text-primary" />}
-                      </div>
-                      {teamMembers.length > 0 && (
-                        <div className="mt-1.5 flex flex-wrap gap-1">
-                          {teamMembers.map(member => (
-                            <Badge 
-                              key={member.id}
-                              variant={member.name === team.captain ? "outline" : "secondary"}
-                              className={`gap-1 py-0.5 pl-0.5 text-xs font-normal ${member.name === team.captain ? "border-gold/30 bg-gold/15 text-gold" : ""}`}
-                            >
-                              <Avatar traits={member.avatar} name={member.name} colorKey={team.id} size={20} decorative />
-                              {member.name === team.captain && <Crown className="h-3 w-3" />}
-                              {member.name}
-                            </Badge>
+      {/* Leaderboard: scoreboard bars straight on the page, the leader in the loud colour */}
+      <section className="space-y-3">
+        <h2 className="section-title">Standings</h2>
+        {teams.length === 0 ? (
+          <p className="py-6 text-sm text-muted-foreground">No teams yet. Draft some on the Draft tab.</p>
+        ) : (
+          <ol className="space-y-2.5">
+            {teams.map((team, index) => {
+              const teamMembers = getTeamMembers(team.id);
+              const captain = teamMembers.find(m => m.name === team.captain);
+              const others = teamMembers.filter(m => m.name !== team.captain);
+              return (
+                <li key={team.id} className="score-row" data-leader={index === 0 || undefined}>
+                  <span className="score-row-rank tabular">{index + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="score-row-name">
+                      {team.name}
+                      {index === 0 && <Crown className="score-row-crown" aria-label="Leading" />}
+                    </h3>
+                    {teamMembers.length > 0 && (
+                      <p className="score-row-players flex items-center gap-2">
+                        <span className="flex shrink-0 -space-x-1.5" aria-hidden>
+                          {[...(captain ? [captain] : []), ...others].map(m => (
+                            <Avatar key={m.id} traits={m.avatar} name={m.name} colorKey={team.id} size={22} decorative />
                           ))}
-                        </div>
-                      )}
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className={`text-2xl font-semibold tracking-tight tabular sm:text-3xl ${isLeader ? 'text-primary' : 'text-foreground'}`}>
-                        {team.total_score}
+                        </span>
+                        <span className="min-w-0 truncate">
+                        {captain && <span className="font-bold">{captain.name}</span>}
+                        {captain && others.length > 0 && ', '}
+                        {others.map(m => m.name).join(', ')}
+                        </span>
                       </p>
-                      <p className="eyebrow">pts</p>
-                    </div>
+                    )}
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                  <span className="score-row-score tabular">
+                    {team.total_score}
+                    <span className="score-row-unit">pts</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
 
       {/* Activities Progress */}
       <Card className="shadow-none">
         <CardHeader className="p-5 pb-3">
-          <p className="eyebrow">Progress</p>
-          <CardTitle className="mt-1 text-lg font-semibold tracking-tight">Activities</CardTitle>
+          <CardTitle className="text-lg font-semibold tracking-tight">Activities</CardTitle>
         </CardHeader>
         <CardContent className="p-5 pt-0">
           {activities.length === 0 ? (

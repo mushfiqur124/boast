@@ -149,7 +149,7 @@ const AiTake = ({ competitionId, refreshKey }: AiTakeProps) => {
     <section className="surface relative overflow-hidden p-5 sm:p-6" aria-live="polite" aria-busy={status === 'loading'}>
       <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />
       <div className="flex items-center justify-between gap-3">
-        <p className="eyebrow flex items-center gap-2 text-primary">
+        <p className="label flex items-center gap-2 text-primary">
           <span className="relative flex h-1.5 w-1.5" aria-hidden>
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
             <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />

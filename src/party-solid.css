@@ -2,14 +2,11 @@
 /* Party theme: no translucency anywhere. */
 [data-theme="party"] [class*="backdrop-blur"] { backdrop-filter: none; }
 [data-theme="party"] .bg-accent\/50 { background-color: color-mix(in srgb, hsl(var(--accent)) 50%, hsl(var(--card))); }
-[data-theme="party"] .bg-background\/80 { background-color: color-mix(in srgb, hsl(var(--background)) 80%, hsl(var(--card))); }
-[data-theme="party"] .bg-background\/95 { background-color: color-mix(in srgb, hsl(var(--background)) 95%, hsl(var(--card))); }
 [data-theme="party"] .bg-black\/20 { background-color: color-mix(in srgb, #000 20%, hsl(var(--card))); }
-[data-theme="party"] .bg-black\/30 { background-color: hsl(262 80% 7%); }
+[data-theme="party"] .bg-black\/60 { background-color: hsl(262 80% 7%); }
 [data-theme="party"] .bg-black\/80 { background-color: hsl(262 80% 7%); }
 [data-theme="party"] .bg-bronze\/15 { background-color: color-mix(in srgb, hsl(var(--bronze)) 15%, hsl(var(--card))); }
 [data-theme="party"] .bg-card\/60 { background-color: color-mix(in srgb, hsl(var(--card)) 60%, hsl(var(--card))); }
-[data-theme="party"] .bg-card\/80 { background-color: color-mix(in srgb, hsl(var(--card)) 80%, hsl(var(--card))); }
 [data-theme="party"] .bg-destructive\/10 { background-color: color-mix(in srgb, hsl(var(--destructive)) 10%, hsl(var(--card))); }
 [data-theme="party"] .bg-destructive\/5 { background-color: color-mix(in srgb, hsl(var(--destructive)) 5%, hsl(var(--card))); }
 [data-theme="party"] .bg-foreground\/10 { background-color: color-mix(in srgb, hsl(var(--foreground)) 10%, hsl(var(--card))); }
@@ -32,7 +29,6 @@
 [data-theme="party"] .border-gold\/30 { border-color: color-mix(in srgb, hsl(var(--gold)) 30%, hsl(var(--card))); }
 [data-theme="party"] .border-muted\/40 { border-color: color-mix(in srgb, hsl(var(--muted)) 40%, hsl(var(--card))); }
 [data-theme="party"] .border-primary-foreground\/30 { border-color: color-mix(in srgb, hsl(var(--primary-foreground)) 30%, hsl(var(--card))); }
-[data-theme="party"] .border-primary\/20 { border-color: color-mix(in srgb, hsl(var(--primary)) 20%, hsl(var(--card))); }
 [data-theme="party"] .border-primary\/25 { border-color: color-mix(in srgb, hsl(var(--primary)) 25%, hsl(var(--card))); }
 [data-theme="party"] .border-primary\/30 { border-color: color-mix(in srgb, hsl(var(--primary)) 30%, hsl(var(--card))); }
 [data-theme="party"] .border-primary\/40 { border-color: color-mix(in srgb, hsl(var(--primary)) 40%, hsl(var(--card))); }

@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Copy, Share2, Trophy, AlertCircle, Eye, Flag, Users, Swords, SlidersHorizontal, BarChart3, Sparkles, Settings } from "lucide-react";
+import { Copy, Share2, Trophy, AlertCircle, Eye, Flag, Users, Swords, SlidersHorizontal, BarChart3, Settings } from "lucide-react";
+import { KdMark } from "@/components/KdMark";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -134,8 +135,7 @@ const Competition = () => {
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
         <div className="surface max-w-sm p-8 text-center">
-          <p className="eyebrow">Error</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">Competition not found</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Competition not found</h1>
           <p className="mt-2 mb-6 text-sm text-muted-foreground">No competition matches the code <span className="font-mono text-foreground">{code}</span>.</p>
           <Button onClick={() => window.location.href = '/'}>
             Return to Home
@@ -195,13 +195,13 @@ const Competition = () => {
         <div className="container mx-auto px-4 py-6">
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <a href="/" className="eyebrow inline-flex items-center gap-1.5 transition-colors hover:text-foreground">
+              <a href="/" className="label inline-flex items-center gap-1.5 transition-colors hover:text-foreground">
                 <Trophy className="h-3 w-3" /> Boast
               </a>
               <h1 className="mt-1.5 truncate text-2xl font-semibold tracking-tight sm:text-3xl">{competition.name}</h1>
               <button
                 onClick={copyCodeToClipboard}
-                className="group mt-2 inline-flex items-center gap-2 rounded-md border border-border bg-card px-2 py-1 font-mono text-xs tracking-[0.2em] text-muted-foreground transition-colors hover:text-foreground"
+                className="group mt-2 inline-flex items-center gap-2 rounded-md border border-border bg-card px-2 py-1 font-mono text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
                 title="Copy code"
               >
                 {code}
@@ -230,13 +230,13 @@ const Competition = () => {
       {/* Main Content */}
       <div className="container mx-auto px-4 py-6">
         <Tabs defaultValue="draft" className="w-full">
-          <div className="sticky top-0 z-40 -mx-4 mb-8 bg-background/80 px-4 py-3 backdrop-blur-xl">
+          <div className="nav-dock sticky top-0 z-40 -mx-4 mb-8 px-4 py-3">
             <TabsList className="grid w-full grid-cols-6 sm:inline-grid sm:w-auto">
               <TabsTrigger value="draft" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Users className="hidden h-4 w-4 sm:block" />Draft</TabsTrigger>
               <TabsTrigger value="activities" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Swords className="hidden h-4 w-4 sm:block" />Activities</TabsTrigger>
               <TabsTrigger value="scoring" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><SlidersHorizontal className="hidden h-4 w-4 sm:block" />Scoring</TabsTrigger>
               <TabsTrigger value="dashboard" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><BarChart3 className="hidden h-4 w-4 sm:block" />Standings</TabsTrigger>
-              <TabsTrigger value="ai" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Sparkles className="hidden h-4 w-4 sm:block" />KD</TabsTrigger>
+              <TabsTrigger value="ai" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><KdMark className="kd-mark--sm hidden sm:inline-flex" />KD</TabsTrigger>
               <TabsTrigger value="settings" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm" aria-label="Settings"><Settings className="h-4 w-4" /><span className="hidden sm:inline">Settings</span></TabsTrigger>
             </TabsList>
           </div>
@@ -262,7 +262,7 @@ const Competition = () => {
               type="single"
               value={aiView}
               onValueChange={v => v && setAiView(v as 'analyst' | 'roast')}
-              className="grid h-11 w-full grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 sm:inline-grid sm:w-auto"
+              className="segmented grid w-full grid-cols-2 gap-1.5 rounded-[1.125rem] border border-border bg-card p-1.5 pb-2 sm:inline-grid sm:w-auto"
               aria-label="KD tools"
             >
               {([
@@ -272,7 +272,7 @@ const Competition = () => {
                 <ToggleGroupItem
                   key={o.value}
                   value={o.value}
-                  className="h-9 rounded-lg px-6 text-sm font-semibold text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                  className="segmented-item h-9 rounded-xl px-7 text-sm font-semibold text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                 >
                   {o.label}
                 </ToggleGroupItem>

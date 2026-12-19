@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Trophy, Crown, Star, Medal, Sparkles } from "lucide-react";
+import { Trophy, Crown, Star, Medal } from "lucide-react";
+import { AnswerShape } from "@/components/trivia/AnswerShape";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import confetti from 'canvas-confetti';
@@ -78,20 +79,22 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
   const [loading, setLoading] = useState(true);
   const [showWinner, setShowWinner] = useState(false);
   const [drumRolling, setDrumRolling] = useState(true);
+  const [count, setCount] = useState(3);
 
   useEffect(() => {
     loadResultsData();
   }, [competitionId]);
 
   useEffect(() => {
-    // Start with drum roll, then reveal winner
+    // 3, 2, 1, then the winner floods the screen
+    const ticks = [setTimeout(() => setCount(2), 1000), setTimeout(() => setCount(1), 2000)];
     const drumrollTimer = setTimeout(() => {
       setDrumRolling(false);
       setShowWinner(true);
       triggerWinnerConfetti();
     }, 3000);
 
-    return () => clearTimeout(drumrollTimer);
+    return () => { clearTimeout(drumrollTimer); ticks.forEach(clearTimeout); };
   }, []);
 
   const triggerWinnerConfetti = () => {
@@ -378,28 +381,26 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
   return (
     <div className="min-h-screen page-bg px-4 py-10 sm:px-6">
       <div className="mx-auto max-w-5xl space-y-6">
-        {/* Winner Announcement */}
-        <div className="py-8 text-center sm:py-12">
+        {/* Winner announcement: a countdown, then the champion on a solid slab */}
+        <div className="py-6 sm:py-10">
           {drumRolling && (
-            <div className="space-y-4">
-              <Sparkles className="mx-auto h-6 w-6 animate-pulse text-primary" />
-              <p className="eyebrow">Final results</p>
-              <h1 className="animate-pulse text-3xl font-semibold tracking-tight sm:text-4xl">
-                Calculating winner…
-              </h1>
-              <p className="text-sm text-muted-foreground">The moment of truth approaches.</p>
+            <div className="flex flex-col items-center gap-6 text-center" aria-live="polite">
+              <div key={count} data-count={count} className="reveal-count animate-count-pop">
+                <AnswerShape index={3 - count} className="reveal-count-shape" />
+                <span className="reveal-count-num tabular">{count}</span>
+              </div>
+              <p className="text-xl font-semibold">And the winner is</p>
+              <div className="drumroll-track" aria-hidden><div className="drumroll-fill" /></div>
             </div>
           )}
 
           {showWinner && winningTeam && (
-            <div className="animate-in fade-in space-y-5 duration-700">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10">
-                <Crown className="h-7 w-7 text-primary" />
+            <div className="champion-slab animate-slab-in">
+              <div className="champion-shapes" aria-hidden>
+                {[0, 1, 2, 3].map(i => <AnswerShape key={i} index={i} className="champion-shape" />)}
               </div>
-              <p className="eyebrow text-primary">Champion</p>
-              <h1 className="break-words text-5xl font-semibold tracking-tight sm:text-6xl">
-                {winningTeam.name}
-              </h1>
+              <p className="champion-kicker"><Crown className="h-6 w-6" /> Champions</p>
+              <h1 className="champion-name break-words">{winningTeam.name}</h1>
               {winningTeam.participants.length > 0 && (
                 <div className="flex flex-wrap justify-center gap-2" data-testid="champion-avatars">
                   {winningTeam.participants.map(p => (
@@ -410,16 +411,16 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
                   ))}
                 </div>
               )}
-              <div className="flex flex-col items-center gap-1">
-                <p className="font-mono text-4xl font-semibold tabular text-primary">
-                  {winningTeam.total_score}
-                </p>
-                <p className="eyebrow">Total points</p>
+              <div className="champion-stats">
+                <div className="stat-tile" data-tone="yellow">
+                  <span className="stat-tile-value tabular">{winningTeam.total_score}</span>
+                  <span className="stat-tile-label">points</span>
+                </div>
+                <div className="stat-tile" data-tone="white">
+                  <span className="stat-tile-value stat-tile-value--text">{winningTeam.captain}</span>
+                  <span className="stat-tile-label">captain</span>
+                </div>
               </div>
-              <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-                <Crown className="h-4 w-4" />
-                Captain: {winningTeam.captain}
-              </p>
             </div>
           )}
         </div>
@@ -430,7 +431,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
             {mvpResult && (
               <Card className="border-primary/30 shadow-none">
                 <CardHeader className="p-5 pb-3">
-                  <p className="eyebrow flex items-center gap-1.5">
+                  <p className="label flex items-center gap-1.5">
                     <Star className="h-3.5 w-3.5 text-primary" />
                     Most valuable player
                   </p>
@@ -448,7 +449,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
                       <p className="font-mono text-2xl font-semibold tabular text-primary">
                         {mvpResult.average_rank.toFixed(2)}
                       </p>
-                      <p className="eyebrow">Avg rank</p>
+                      <p className="label">Avg rank</p>
                     </div>
                   </div>
                 </CardHeader>
@@ -481,8 +482,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
             {/* Team Standings */}
             <Card className="shadow-none">
               <CardHeader className="p-5 pb-3">
-                <p className="eyebrow">Leaderboard</p>
-                <CardTitle className="mt-1 text-xl font-semibold tracking-tight">Final standings</CardTitle>
+                <CardTitle className="text-xl font-semibold tracking-tight">Final standings</CardTitle>
               </CardHeader>
               <CardContent className="p-5 pt-0">
                 <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
@@ -536,7 +536,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
                         >
                           {team.total_score}
                         </p>
-                        <p className="eyebrow">points</p>
+                        <p className="label">points</p>
                       </div>
                     </div>
                   ))}
@@ -547,8 +547,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
             {/* Activity Winners */}
             <Card className="shadow-none">
               <CardHeader className="p-5 pb-3">
-                <p className="eyebrow">By event</p>
-                <CardTitle className="mt-1 text-xl font-semibold tracking-tight">Activity winners</CardTitle>
+                <CardTitle className="text-xl font-semibold tracking-tight">Activity winners</CardTitle>
               </CardHeader>
               <CardContent className="p-5 pt-0">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -576,8 +575,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
             {Object.keys(individualResults).length > 0 && (
               <Card className="shadow-none">
                 <CardHeader className="p-5 pb-3">
-                  <p className="eyebrow">Individual</p>
-                  <CardTitle className="mt-1 text-xl font-semibold tracking-tight">Individual champions</CardTitle>
+                  <CardTitle className="text-xl font-semibold tracking-tight">Individual champions</CardTitle>
                 </CardHeader>
                 <CardContent className="p-5 pt-0">
                   <div className="divide-y divide-border">
@@ -628,7 +626,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
                           {/* Additional participants */}
                           {results.filter(r => r.rank > 3).length > 0 && (
                             <div className="space-y-2">
-                              <p className="eyebrow">All participants</p>
+                              <p className="label">All participants</p>
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 {results.filter(r => r.rank > 3).map(result => (
                                   <div
