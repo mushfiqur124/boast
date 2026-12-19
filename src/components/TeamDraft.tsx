@@ -444,8 +444,15 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
   };
 
   if (loading) {
-    return <div className="flex items-center justify-center p-8">Loading draft...</div>;
+    return (
+      <div className="flex items-center justify-center p-8 text-sm text-muted-foreground">
+        Loading draft...
+      </div>
+    );
   }
+
+  const currentPickTeam = teams.find(t => t.id === currentPick);
+  const coinFace = coinResult ? (coinResult.startsWith('Heads') ? 'H' : 'T') : '?';
 
   return (
     <div className="space-y-6">
@@ -453,34 +460,38 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
       <Dialog open={coinFlipVisible} onOpenChange={(open) => !open && closeCoinFlip()}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-center">
-              {teamSelectionPhase ? "Choose Heads or Tails" : "Coin Flip for First Pick"}
+            <p className="eyebrow text-center">First pick</p>
+            <DialogTitle className="text-center text-xl font-semibold tracking-tight">
+              {teamSelectionPhase ? "Choose heads or tails" : "Coin flip"}
             </DialogTitle>
-            <DialogDescription className="text-center">
-              {teamSelectionPhase 
-                ? "Each team picks heads or tails, then we'll flip!"
-                : `${teams.find(t => t.id === headsTeamId)?.name} = Heads | ${teams.find(t => t.id === tailsTeamId)?.name} = Tails`
+            <DialogDescription className="text-center text-sm text-muted-foreground">
+              {teamSelectionPhase
+                ? "Each team picks a side, then we flip."
+                : `${teams.find(t => t.id === headsTeamId)?.name} = Heads · ${teams.find(t => t.id === tailsTeamId)?.name} = Tails`
               }
             </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col items-center space-y-4 py-6">
+          <div className="flex flex-col items-center gap-5 py-4">
             {teamSelectionPhase && (
               <>
-                <div className="space-y-4 w-full">
+                <div className="w-full space-y-2">
                   {teams.map(team => {
                     const teamChoice = headsTeamId === team.id ? 'heads' : tailsTeamId === team.id ? 'tails' : null;
                     return (
-                      <div key={team.id} className="flex items-center justify-between p-3 border rounded-lg">
-                        <div className="flex items-center">
-                          <Crown className="h-4 w-4 mr-2 text-yellow-500" />
-                          <span className="font-medium">{team.name}</span>
+                      <div
+                        key={team.id}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Crown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate text-sm font-medium">{team.name}</span>
                           {teamChoice && (
-                            <Badge variant="secondary" className="ml-2">
+                            <Badge variant="secondary">
                               {teamChoice.charAt(0).toUpperCase() + teamChoice.slice(1)}
                             </Badge>
                           )}
                         </div>
-                        <div className="flex space-x-2">
+                        <div className="flex shrink-0 gap-2">
                           <Button
                             variant={headsTeamId === team.id ? "default" : "outline"}
                             size="sm"
@@ -502,45 +513,53 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
                     );
                   })}
                 </div>
-                
+
                 {headsTeamId && tailsTeamId && (
-                  <div className="text-center">
-                    <p className="text-sm text-gray-600 mb-3">
+                  <div className="w-full space-y-3 text-center">
+                    <p className="text-sm text-muted-foreground">
                       {teams.find(t => t.id === headsTeamId)?.name} chose Heads, {teams.find(t => t.id === tailsTeamId)?.name} chose Tails
                     </p>
-                    <Button onClick={proceedToFlip} size="lg">
-                      <Coins className="h-4 w-4 mr-2" />
-                      Ready to Flip!
+                    <Button onClick={proceedToFlip} size="lg" className="w-full sm:w-auto">
+                      <Coins className="mr-2 h-4 w-4" />
+                      Ready to flip
                     </Button>
                   </div>
                 )}
               </>
             )}
 
+            {!teamSelectionPhase && (
+              <div
+                className={`flex h-32 w-32 items-center justify-center rounded-full border-2 bg-card ${
+                  coinResult ? 'border-primary/40' : 'border-border'
+                } ${coinFlipping ? 'animate-spin' : ''}`}
+              >
+                <span
+                  className={`font-mono text-5xl font-semibold tabular ${
+                    coinResult ? 'text-primary' : 'text-muted-foreground'
+                  }`}
+                >
+                  {coinFace}
+                </span>
+              </div>
+            )}
+
             {!teamSelectionPhase && !coinFlipping && !coinResult && (
-              <>
-                <Coins className={`h-24 w-24 text-yellow-500`} />
-                <Button onClick={flipCoin} size="lg">
-                  Click to Flip!
-                </Button>
-              </>
+              <Button onClick={flipCoin} size="lg" className="w-full sm:w-auto">
+                <Coins className="mr-2 h-4 w-4" />
+                Flip coin
+              </Button>
             )}
-            
+
             {coinFlipping && (
-              <>
-                <Coins className={`h-24 w-24 text-yellow-500 animate-spin`} />
-                <p className="text-center">Flipping...</p>
-              </>
+              <p className="eyebrow text-center">Flipping…</p>
             )}
-            
+
             {coinResult && (
-              <>
-                <Coins className={`h-24 w-24 text-yellow-500`} />
-                <div className="text-center">
-                  <p className="text-lg font-bold text-green-600">{coinResult}</p>
-                  {showConfetti && <Sparkles className="h-8 w-8 text-yellow-500 mx-auto mt-2 animate-pulse" />}
-                </div>
-              </>
+              <div className="space-y-2 text-center">
+                <p className="text-lg font-semibold tracking-tight text-foreground">{coinResult}</p>
+                {showConfetti && <Sparkles className="mx-auto h-4 w-4 animate-pulse text-primary" />}
+              </div>
             )}
           </div>
         </DialogContent>
@@ -548,45 +567,58 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
 
       {/* Draft Complete Summary */}
       {draftComplete && (
-        <Card className="border-green-200 bg-green-50 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-green-800 flex items-center justify-between">
-              <div className="flex items-center">
-                <Crown className="h-5 w-5 mr-2" />
-                Draft Complete!
+        <Card className="shadow-none">
+          <CardHeader className="p-5 pb-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="eyebrow">Draft</p>
+                <CardTitle className="mt-1 flex items-center gap-2 text-lg font-semibold tracking-tight">
+                  <Crown className="h-4 w-4 text-primary" />
+                  Draft complete
+                </CardTitle>
               </div>
               <Button
                 variant={editMode ? "default" : "outline"}
                 size="sm"
                 onClick={() => setEditMode(!editMode)}
               >
-                {editMode ? "Done Editing" : "Edit Teams"}
+                {editMode ? "Done" : "Edit teams"}
               </Button>
-            </CardTitle>
+            </div>
           </CardHeader>
-          <CardContent>
-            <div className="grid md:grid-cols-2 gap-4">
+          <CardContent className="p-5 pt-0">
+            <div className="grid gap-4 md:grid-cols-2">
               {teams.map(team => (
-                <div key={team.id} className="bg-white p-4 rounded-lg border">
-                  <h3 className="font-bold text-lg mb-2 flex items-center">
-                    <Crown className="h-4 w-4 mr-1 text-yellow-500" />
-                    {team.name}
-                  </h3>
-                  <p className="text-sm text-gray-600 mb-2">Captain: {team.captain}</p>
-                  <div className="space-y-1">
+                <div key={team.id} className="rounded-xl border border-border bg-surface-2">
+                  <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+                    <div className="min-w-0">
+                      <h3 className="truncate text-base font-semibold tracking-tight">{team.name}</h3>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Crown className="h-3 w-3" />
+                        {team.captain}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-xs tabular text-muted-foreground">
+                      {team.participants.length} players
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2 p-4">
                     {team.participants
                       .filter(member => member.name !== team.captain) // Don't show captain twice
-                      .filter((member, index, arr) => 
+                      .filter((member, index, arr) =>
                         arr.findIndex(m => m.name === member.name) === index // Remove duplicates by name
                       )
                       .map(member => (
-                        <div key={member.id} className="flex items-center gap-2">
-                          <Badge variant="secondary">{member.name}</Badge>
+                        <div
+                          key={member.id}
+                          className="flex items-center gap-1 rounded-md border border-border bg-card py-1 pl-2.5 pr-1 text-sm"
+                        >
+                          <span className={editMode ? '' : 'pr-1.5'}>{member.name}</span>
                           {editMode && (
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="h-6 w-6 p-0 hover:bg-red-100 hover:text-red-600"
+                              className="h-6 w-6 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                               onClick={() => removeParticipant(member.id, member.name)}
                             >
                               <X className="h-3 w-3" />
@@ -595,9 +627,6 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
                         </div>
                       ))}
                   </div>
-                  <p className="text-sm text-gray-500 mt-2">
-                    Total: {team.participants.length} players
-                  </p>
                 </div>
               ))}
             </div>
@@ -607,62 +636,76 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
 
       {/* Draft Status */}
       {draftActive && !draftComplete && (
-        <Card className="border-red-200 bg-red-50">
-          <CardContent className="pt-6">
-            <div className="text-center">
-              <Badge variant="destructive" className="animate-pulse mb-2">
-                DRAFT LIVE
-              </Badge>
-              <p className="text-lg font-semibold">
-                {teams.find(t => t.id === currentPick)?.name}'s turn to pick
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="flex flex-col items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 sm:flex-row">
+          <div className="flex items-center gap-2">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive opacity-75" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-destructive" />
+            </span>
+            <span className="eyebrow text-destructive">Draft live</span>
+          </div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
+            <span className="truncate">{currentPickTeam?.name}</span>
+            <span className="text-primary/70">on the clock</span>
+          </div>
+        </div>
       )}
 
-      <div className="grid lg:grid-cols-4 gap-6">
+      <div className="grid gap-6 lg:grid-cols-4">
         {/* Left Sidebar - Participants (only show if draft not complete) */}
         {!draftComplete && (
           <div className="lg:col-span-1">
-            <Card>
-              <CardHeader>
-                <CardTitle>Participants</CardTitle>
+            <Card className="shadow-none">
+              <CardHeader className="p-5 pb-3">
+                <p className="eyebrow">Player pool</p>
+                <CardTitle className="mt-1 flex items-center justify-between text-lg font-semibold tracking-tight">
+                  Participants
+                  <span className="font-mono text-xs font-normal tabular text-muted-foreground">
+                    {participants.length}
+                  </span>
+                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex space-x-2">
+              <CardContent className="space-y-4 p-5 pt-0">
+                <div className="flex gap-2">
                   <Input
                     placeholder="Add participant"
                     value={newParticipantName}
                     onChange={(e) => setNewParticipantName(e.target.value)}
                     onKeyPress={(e) => e.key === 'Enter' && addParticipant()}
                   />
-                  <Button onClick={addParticipant} size="sm">
+                  <Button onClick={addParticipant} size="sm" className="h-10 w-10 shrink-0 p-0">
                     <Plus className="h-4 w-4" />
                   </Button>
                 </div>
-                
-                <div className="space-y-2">
-                  {participants.map(participant => (
-                    <div 
-                      key={participant.id}
-                      className={`p-3 border rounded-lg cursor-pointer transition-colors ${
-                        draftActive 
-                          ? 'hover:bg-blue-50 border-blue-200' 
-                          : 'hover:bg-gray-50'
-                      }`}
-                      onClick={() => {
-                        if (!draftActive && teams.length < 2) {
-                          makeCaptain(participant.id);
-                        }
-                      }}
-                    >
-                      <p className="font-medium">{participant.name}</p>
-                      {!draftActive && teams.length < 2 && (
-                        <p className="text-xs text-gray-500">Click to make captain</p>
-                      )}
-                    </div>
-                  ))}
+
+                {!draftActive && teams.length < 2 && participants.length > 0 && (
+                  <p className="text-xs text-muted-foreground">Tap a player to make them captain.</p>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  {participants.map(participant => {
+                    const canCaptain = !draftActive && teams.length < 2;
+                    return (
+                      <div
+                        key={participant.id}
+                        className={`inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2.5 py-1.5 text-sm font-medium transition-colors ${
+                          canCaptain
+                            ? 'cursor-pointer hover:border-muted-foreground/30 hover:bg-accent'
+                            : draftActive
+                              ? 'cursor-default'
+                              : ''
+                        }`}
+                        onClick={() => {
+                          if (!draftActive && teams.length < 2) {
+                            makeCaptain(participant.id);
+                          }
+                        }}
+                      >
+                        {canCaptain && <Crown className="h-3 w-3 text-muted-foreground" />}
+                        {participant.name}
+                      </div>
+                    );
+                  })}
                 </div>
               </CardContent>
             </Card>
@@ -672,77 +715,96 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
         {/* Main Area - Teams (only show when draft not complete) */}
         {!draftComplete && (
           <div className="lg:col-span-3">
-            <div className="grid md:grid-cols-2 gap-6">
-              {teams.map(team => (
-                <Card 
-                  key={team.id}
-                  className={`shadow-sm ${
-                    draftActive && currentPick === team.id 
-                      ? 'border-blue-500 bg-blue-50' 
-                      : ''
-                  }`}
-                >
-                  <CardHeader>
-                    <CardTitle className="flex items-center">
-                      <Crown className="h-5 w-5 mr-2 text-yellow-500" />
-                      {team.name}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-2">
-                      <Badge variant="outline">Captain: {team.captain}</Badge>
-                      {team.participants
-                        .filter(member => member.name !== team.captain) // Don't show captain twice
-                        .map(member => (
-                          <Badge key={member.id} variant="secondary">{member.name}</Badge>
-                        ))}
-                    </div>
-                    
-                    {draftActive && currentPick === team.id && participants.length > 0 && (
-                      <div className="mt-4 p-3 bg-white rounded border-2 border-dashed border-blue-300">
-                        <p className="text-sm text-blue-600 font-medium mb-2">
-                          Click to select:
+            <div className="grid gap-4 md:grid-cols-2">
+              {teams.map(team => {
+                const onTheClock = draftActive && currentPick === team.id;
+                return (
+                  <Card
+                    key={team.id}
+                    className={`shadow-none transition-colors ${
+                      onTheClock ? 'border-primary/40' : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3 border-b border-border p-5 pb-4">
+                      <div className="min-w-0">
+                        <CardTitle className="truncate text-lg font-semibold tracking-tight">
+                          {team.name}
+                        </CardTitle>
+                        <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <Crown className="h-3 w-3" />
+                          Captain: {team.captain}
                         </p>
-                        <div className="space-y-1">
-                          {participants.map(participant => (
-                            <Button
-                              key={participant.id}
-                              variant="ghost"
-                              size="sm"
-                              className="w-full justify-start"
-                              onClick={() => draftPlayer(participant.id, team.id)}
-                            >
-                              {participant.name}
-                            </Button>
-                          ))}
-                        </div>
                       </div>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
-              
-              {teams.length < 2 && (
-                <Card className="border-dashed border-gray-300 shadow-sm">
-                  <CardContent className="pt-6">
-                    <div className="text-center text-gray-500">
-                      <Crown className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                      <p>Select captains from participants</p>
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        <span className="font-mono text-xs tabular text-muted-foreground">
+                          {team.participants.length} players
+                        </span>
+                        {onTheClock && (
+                          <span className="rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                            Picking
+                          </span>
+                        )}
+                      </div>
                     </div>
+                    <CardContent className="p-5 pt-4">
+                      <div className="divide-y divide-border">
+                        {team.participants
+                          .filter(member => member.name !== team.captain) // Don't show captain twice
+                          .map((member, i) => (
+                            <div key={member.id} className="flex items-center gap-3 py-2 text-sm">
+                              <span className="w-5 font-mono text-xs tabular text-muted-foreground">
+                                {String(i + 1).padStart(2, '0')}
+                              </span>
+                              <span className="font-medium">{member.name}</span>
+                            </div>
+                          ))}
+                        {team.participants.filter(member => member.name !== team.captain).length === 0 && (
+                          <p className="py-2 text-sm text-muted-foreground">No picks yet</p>
+                        )}
+                      </div>
+
+                      {onTheClock && participants.length > 0 && (
+                        <div className="mt-4 rounded-lg border border-dashed border-primary/30 bg-primary/5 p-3">
+                          <p className="eyebrow mb-2 text-primary">Make your pick</p>
+                          <div className="flex flex-wrap gap-2">
+                            {participants.map(participant => (
+                              <Button
+                                key={participant.id}
+                                variant="outline"
+                                size="sm"
+                                className="h-8"
+                                onClick={() => draftPlayer(participant.id, team.id)}
+                              >
+                                {participant.name}
+                              </Button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+
+              {teams.length < 2 && (
+                <Card className="border-dashed shadow-none">
+                  <CardContent className="flex flex-col items-center justify-center gap-2 p-8 text-center">
+                    <Crown className="h-6 w-6 text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">Select captains from the player pool</p>
                   </CardContent>
                 </Card>
               )}
             </div>
 
             {teams.length === 2 && !draftActive && !draftComplete && (
-              <div className="mt-8 text-center">
-                <Button 
-                  onClick={startDraft} 
-                  size="lg" 
-                  className="px-8 py-6 text-lg font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+              <div className="mt-8 flex justify-center">
+                <Button
+                  onClick={startDraft}
+                  size="lg"
+                  className="h-12 w-full px-8 text-base font-semibold sm:w-auto"
                 >
-                  <Coins className="h-5 w-5 mr-3" />
-                  Start Draft
+                  <Coins className="mr-2 h-4 w-4" />
+                  Start draft
                 </Button>
               </div>
             )}

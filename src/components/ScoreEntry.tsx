@@ -5,18 +5,26 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
-import { Trophy } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Trophy, Trash2, Swords, Crown, Loader2 } from "lucide-react";
+import { ordinal, placementPoints } from "@/lib/activityFormat";
 
 interface Activity {
   id: string;
   name: string;
   type: string;
   unit?: string;
+  format?: string;
   completed: boolean;
+}
+
+interface Match {
+  player1_id: string;
+  player2_id: string;
+  winner_id: string;
 }
 
 interface Team {
@@ -70,6 +78,9 @@ const ScoreEntry = ({
   const [individualScores, setIndividualScores] = useState<Record<string, number>>({});
   const [selectedWinnerTeam, setSelectedWinnerTeam] = useState<string>('');
   const [useCustomScores, setUseCustomScores] = useState(false);
+  const [matches, setMatches] = useState<Match[]>([]);
+  const [matchPlayer1, setMatchPlayer1] = useState('');
+  const [matchPlayer2, setMatchPlayer2] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [scoringRules, setScoringRules] = useState<ScoringRules>({
@@ -154,7 +165,10 @@ const ScoreEntry = ({
             winnerTeam = score.team_id;
           }
         } else if (score.score_type === 'individual' && score.participant_id) {
-          existingIndividualScores[score.participant_id] = score.individual_score || 0;
+          // Placement activities keep the raw place in value; individual_score holds placement points
+          existingIndividualScores[score.participant_id] = activity.format === 'placement'
+            ? score.value || 0
+            : score.individual_score || 0;
         }
       });
       
@@ -162,6 +176,17 @@ const ScoreEntry = ({
       setIndividualScores(existingIndividualScores);
       setSelectedWinnerTeam(winnerTeam);
       setUseCustomScores(Object.keys(existingTeamScores).length > 0 && !winnerTeam);
+
+      if (activity.format === 'matches') {
+        const { data: matchesData, error: matchesError } = await supabase
+          .from('matches')
+          .select('player1_id, player2_id, winner_id')
+          .eq('activity_id', activity.id)
+          .order('created_at');
+
+        if (matchesError) throw matchesError;
+        setMatches(matchesData || []);
+      }
 
     } catch (error) {
       console.error('Error loading score entry data:', error);
@@ -185,15 +210,69 @@ const ScoreEntry = ({
     setIndividualScores(prev => ({ ...prev, [participantId]: numValue }));
   };
 
+  const format = activity.format || 'score';
+
+  // Scores used for ranking and team totals, higher is better in every format:
+  // score -> the number entered; placement -> placement points; matches -> wins.
+  // For placement and matches only players who took part are included.
+  const getEffectiveScores = (): Record<string, number> => {
+    if (format === 'placement') {
+      const placed = Object.entries(individualScores).filter(([, place]) => place > 0);
+      return Object.fromEntries(placed.map(([id, place]) => [id, placementPoints(place, placed.length)]));
+    }
+    if (format === 'matches') {
+      const wins: Record<string, number> = {};
+      matches.forEach(m => {
+        wins[m.player1_id] = wins[m.player1_id] || 0;
+        wins[m.player2_id] = wins[m.player2_id] || 0;
+        wins[m.winner_id] += 1;
+      });
+      return wins;
+    }
+    return individualScores;
+  };
+
+  const getLosses = (participantId: string) =>
+    matches.filter(m => (m.player1_id === participantId || m.player2_id === participantId) && m.winner_id !== participantId).length;
+
+  const scoreLabel = (participantId: string, score: number) => {
+    if (format === 'placement') return `${ordinal(individualScores[participantId])} place`;
+    if (format === 'matches') return `${score}W–${getLosses(participantId)}L`;
+    return `${score} ${activity.unit || ''}`.trim();
+  };
+
+  const totalLabel = format === 'placement' ? 'placement pts' : format === 'matches' ? 'wins' : activity.unit || '';
+
+  const participantName = (id: string) => participants.find(p => p.id === id)?.name || 'Unknown';
+  const participantTeamName = (id: string) => {
+    const teamId = participants.find(p => p.id === id)?.team_id;
+    return teams.find(t => t.id === teamId)?.name || '';
+  };
+
+  const addMatch = (winnerId: string) => {
+    if (!matchPlayer1 || !matchPlayer2) return;
+    setMatches(prev => [...prev, { player1_id: matchPlayer1, player2_id: matchPlayer2, winner_id: winnerId }]);
+    setMatchPlayer1('');
+    setMatchPlayer2('');
+  };
+
+  const removeMatch = (index: number) => {
+    setMatches(prev => prev.filter((_, i) => i !== index));
+  };
+
   const calculateTeamSummaries = (): TeamSummary[] => {
     if (activity.type !== 'individual') return [];
 
+    const effectiveScores = getEffectiveScores();
+
     const summaries: TeamSummary[] = teams.map(team => {
-      const teamParticipants = participants.filter(p => p.team_id === team.id);
+      const teamParticipants = participants.filter(p =>
+        p.team_id === team.id && (format === 'score' || p.id in effectiveScores)
+      );
       const participantScores = teamParticipants.map(p => ({
         id: p.id,
         name: p.name,
-        score: individualScores[p.id] || 0
+        score: effectiveScores[p.id] || 0
       }));
       
       const total_score = participantScores.reduce((sum, p) => sum + p.score, 0);
@@ -366,21 +445,36 @@ const ScoreEntry = ({
       } else {
         // Individual competition scoring
         const teamSummaries = calculateTeamSummaries();
-        
-        // Insert individual scores
-        for (const [participantId, score] of Object.entries(individualScores)) {
-          if (score > 0) {
-            const participant = participants.find(p => p.id === participantId);
-            scoreInserts.push({
-              activity_id: activity.id,
-              team_id: participant?.team_id || null,
-              participant_id: participantId,
-              value: null,
-              individual_score: score,
-              score_type: 'individual',
-              points_earned: 0
-            });
+
+        if (format === 'matches') {
+          const { error: deleteMatchesError } = await supabase
+            .from('matches')
+            .delete()
+            .eq('activity_id', activity.id);
+          if (deleteMatchesError) throw deleteMatchesError;
+
+          if (matches.length > 0) {
+            const { error: matchesError } = await supabase
+              .from('matches')
+              .insert(matches.map(m => ({ ...m, activity_id: activity.id })));
+            if (matchesError) throw matchesError;
           }
+        }
+        
+        // Insert individual scores. individual_score is always higher-is-better;
+        // value keeps the raw place (placement) or losses (matches) for display.
+        for (const [participantId, score] of Object.entries(getEffectiveScores())) {
+          if (format === 'score' && !(score > 0)) continue;
+          const participant = participants.find(p => p.id === participantId);
+          scoreInserts.push({
+            activity_id: activity.id,
+            team_id: participant?.team_id || null,
+            participant_id: participantId,
+            value: format === 'placement' ? individualScores[participantId] : format === 'matches' ? getLosses(participantId) : null,
+            individual_score: score,
+            score_type: 'individual',
+            points_earned: 0
+          });
         }
         
         // Insert team totals with points
@@ -487,7 +581,8 @@ const ScoreEntry = ({
     return (
       <Dialog open={true} onOpenChange={onClose}>
         <DialogContent>
-          <div className="flex items-center justify-center p-8">
+          <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
             Loading...
           </div>
         </DialogContent>
@@ -497,97 +592,231 @@ const ScoreEntry = ({
 
   const teamSummaries = activity.type === 'individual' ? calculateTeamSummaries() : [];
 
+  const deltaClass = (n: number) => n > 0 ? 'text-success' : n < 0 ? 'text-destructive' : 'text-muted-foreground';
+  const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
+
+  const podiumStyles: Record<number, { block: string; text: string; height: string }> = {
+    1: { block: 'bg-gold/15 border-gold/30', text: 'text-gold', height: 'h-20' },
+    2: { block: 'bg-silver/15 border-silver/30', text: 'text-silver', height: 'h-14' },
+    3: { block: 'bg-bronze/15 border-bronze/30', text: 'text-bronze', height: 'h-10' },
+  };
+
   return (
     <Dialog open={true} onOpenChange={onClose}>
       <DialogContent className="max-w-7xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Enter Scores: {activity.name}</DialogTitle>
-          <DialogDescription>
-            <Badge variant={activity.type === 'team' ? 'default' : 'secondary'}>
-              {activity.type === 'team' ? 'Team Competition' : 'Individual Scores'}
-            </Badge>
-            {activity.unit && (
-              <Badge variant="outline" className="ml-2">
-                Unit: {activity.unit}
+        <DialogHeader className="space-y-2">
+          <div className="eyebrow">Enter scores</div>
+          <DialogTitle className="text-xl font-semibold tracking-tight">{activity.name}</DialogTitle>
+          <DialogDescription asChild>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={activity.type === 'team' ? 'default' : 'secondary'}>
+                {activity.type === 'team' ? 'Team competition' : 'Individual scores'}
               </Badge>
-            )}
+              {activity.unit && (
+                <Badge variant="outline">
+                  Unit: {activity.unit}
+                </Badge>
+              )}
+            </div>
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6">
           {activity.type === 'team' ? (
             // Team scoring
-            <div className="space-y-4">
-              <div className="flex items-center space-x-2">
-                <Switch 
-                  id="custom-scores" 
+            <div className="space-y-5">
+              <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-surface-2 px-4 py-3">
+                <Label htmlFor="custom-scores" className="text-sm font-normal text-muted-foreground">
+                  Use custom scores instead of win/lose
+                </Label>
+                <Switch
+                  id="custom-scores"
                   checked={useCustomScores}
                   onCheckedChange={setUseCustomScores}
                 />
-                <Label htmlFor="custom-scores">Use custom scores instead of win/lose</Label>
               </div>
 
               {useCustomScores ? (
                 // Custom scoring mode
-                <div className="space-y-4">
+                <div className="divide-y divide-border rounded-xl border border-border bg-card">
                   {teams.map(team => (
-                    <div key={team.id} className="flex items-center space-x-4">
-                      <Label className="w-32 font-medium">{team.name}</Label>
+                    <div key={team.id} className="flex items-center gap-4 px-4 py-3">
+                      <Label className="w-32 shrink-0 truncate text-sm font-medium text-foreground">{team.name}</Label>
                       <Input
                         type="number"
                         placeholder={`Enter ${activity.unit || 'score'}`}
                         value={teamScores[team.id] || ''}
                         onChange={(e) => updateTeamScore(team.id, e.target.value)}
+                        className="tabular font-mono"
                       />
                     </div>
                   ))}
                 </div>
               ) : (
                 // Win/lose mode
-                <div className="space-y-4">
-                  <p className="text-sm text-gray-600">
-                    Select the winning team (Winner gets +{scoringRules.teamWin} points, Loser gets +{scoringRules.teamLoss} points)
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    Select the winning team. Winner gets <span className="tabular font-medium text-foreground">+{scoringRules.teamWin}</span> pts, loser gets <span className="tabular font-medium text-foreground">+{scoringRules.teamLoss}</span> pts.
                   </p>
-                  <div className="grid gap-3">
-                    {teams.map(team => (
-                      <Button
-                        key={team.id}
-                        variant={selectedWinnerTeam === team.id ? "default" : "outline"}
-                        onClick={() => setSelectedWinnerTeam(team.id)}
-                        className="justify-start"
-                      >
-                        {team.name}
-                        {selectedWinnerTeam === team.id && (
-                          <Badge className="ml-2">Winner</Badge>
-                        )}
-                      </Button>
-                    ))}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {teams.map(team => {
+                      const selected = selectedWinnerTeam === team.id;
+                      return (
+                        <button
+                          key={team.id}
+                          type="button"
+                          onClick={() => setSelectedWinnerTeam(team.id)}
+                          className={`flex items-center justify-between rounded-xl border px-5 py-4 text-left transition-colors active:scale-[0.98] ${
+                            selected
+                              ? 'border-primary bg-primary/10'
+                              : 'border-border bg-card hover:border-muted-foreground/30 hover:bg-accent'
+                          }`}
+                        >
+                          <span className={`text-base font-semibold tracking-tight ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>
+                            {team.name}
+                          </span>
+                          {selected && (
+                            <span className="flex items-center gap-1.5 text-xs font-medium text-primary">
+                              <Crown className="h-4 w-4" />
+                              Winner
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
             </div>
           ) : (
             // Individual scoring
-            <div className="grid md:grid-cols-3 gap-6">
+            <div className="grid gap-6 md:grid-cols-3">
               <div className="space-y-4">
-                <h3 className="font-semibold text-lg">Individual Scores</h3>
+                {format === 'matches' ? (
+                  <>
+                    <div>
+                      <div className="eyebrow flex items-center gap-1.5">
+                        <Swords className="h-3.5 w-3.5" />
+                        Head to head
+                      </div>
+                      <h3 className="text-lg font-semibold tracking-tight">Matches</h3>
+                    </div>
+                    <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                        <Select value={matchPlayer1} onValueChange={(v) => { setMatchPlayer1(v); setMatchPlayer2(''); }}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Player 1" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {participants.map(p => (
+                              <SelectItem key={p.id} value={p.id}>
+                                {p.name} ({participantTeamName(p.id)})
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">vs</span>
+                        <Select value={matchPlayer2} onValueChange={setMatchPlayer2} disabled={!matchPlayer1}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Player 2" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {participants
+                              .filter(p => matchPlayer1 && p.team_id !== participants.find(x => x.id === matchPlayer1)?.team_id)
+                              .map(p => (
+                                <SelectItem key={p.id} value={p.id}>
+                                  {p.name} ({participantTeamName(p.id)})
+                                </SelectItem>
+                              ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      {!matchPlayer1 && (
+                        <p className="text-xs text-muted-foreground">Player 2 must be on the other team.</p>
+                      )}
+                      {matchPlayer1 && matchPlayer2 && (
+                        <div className="space-y-2 border-t border-border pt-3">
+                          <p className="eyebrow">Who won?</p>
+                          <div className="grid grid-cols-2 gap-2">
+                            <Button variant="outline" onClick={() => addMatch(matchPlayer1)} className="truncate">
+                              {participantName(matchPlayer1)}
+                            </Button>
+                            <Button variant="outline" onClick={() => addMatch(matchPlayer2)} className="truncate">
+                              {participantName(matchPlayer2)}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {matches.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">No matches yet. Pick two players from different teams.</p>
+                    ) : (
+                      <div className="divide-y divide-border rounded-xl border border-border bg-card">
+                        {matches.map((match, index) => {
+                          const loserId = match.winner_id === match.player1_id ? match.player2_id : match.player1_id;
+                          return (
+                            <div key={index} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                              <div className="flex min-w-0 items-center gap-3 text-sm">
+                                <span className="tabular w-6 shrink-0 font-mono text-xs text-muted-foreground">{index + 1}</span>
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-x-1.5">
+                                    <Crown className="h-3.5 w-3.5 text-primary" />
+                                    <span className="font-medium text-foreground">{participantName(match.winner_id)}</span>
+                                    <span className="text-xs text-muted-foreground/70">def.</span>
+                                    <span className="text-muted-foreground">{participantName(loserId)}</span>
+                                  </div>
+                                  <div className="truncate text-[11px] text-muted-foreground/70">
+                                    {participantTeamName(match.winner_id)} vs {participantTeamName(loserId)}
+                                  </div>
+                                </div>
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => removeMatch(index)}
+                                className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                                aria-label="Remove match"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                <>
+                <div>
+                  <div className="eyebrow">{format === 'placement' ? 'Placement' : 'Scores'}</div>
+                  <h3 className="text-lg font-semibold tracking-tight">
+                    {format === 'placement' ? 'Finishing places' : 'Individual scores'}
+                  </h3>
+                  {format === 'placement' && (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Enter each player's place (1 = first). Leave blank if they didn't play.
+                    </p>
+                  )}
+                </div>
                 {teams.map(team => {
                   const teamParticipants = participants.filter(p => p.team_id === team.id);
                   return (
-                    <Card key={team.id}>
-                      <CardHeader className="pb-3">
-                        <CardTitle className="text-base">{team.name}</CardTitle>
+                    <Card key={team.id} className="shadow-none">
+                      <CardHeader className="p-5 pb-3">
+                        <CardTitle className="text-sm font-semibold tracking-tight">{team.name}</CardTitle>
                       </CardHeader>
-                      <CardContent className="space-y-3">
+                      <CardContent className="space-y-2 p-5 pt-0">
                         {teamParticipants.map(participant => (
-                          <div key={participant.id} className="flex items-center space-x-3">
-                            <Label className="w-24 text-sm">{participant.name}</Label>
+                          <div key={participant.id} className="flex items-center gap-3">
+                            <Label className="w-24 shrink-0 truncate text-sm font-normal text-muted-foreground">{participant.name}</Label>
                             <Input
                               type="number"
-                              placeholder={activity.unit || 'score'}
+                              min={format === 'placement' ? 1 : undefined}
+                              placeholder={format === 'placement' ? 'place' : activity.unit || 'score'}
                               value={individualScores[participant.id] || ''}
                               onChange={(e) => updateIndividualScore(participant.id, e.target.value)}
-                              className="flex-1"
+                              className="tabular flex-1 font-mono"
                             />
                           </div>
                         ))}
@@ -595,60 +824,69 @@ const ScoreEntry = ({
                     </Card>
                   );
                 })}
+                </>
+                )}
               </div>
 
               <div className="space-y-4">
-                <h3 className="font-semibold text-lg">Team Summaries & Points</h3>
+                <div>
+                  <div className="eyebrow">Breakdown</div>
+                  <h3 className="text-lg font-semibold tracking-tight">Team points</h3>
+                </div>
                 {teamSummaries.length > 0 && (
                   <div className="space-y-3">
                     {teamSummaries
                       .sort((a, b) => b.total_score - a.total_score)
                       .map((summary, index) => (
-                        <Card key={summary.team_id} className="border-2">
-                          <CardContent className="pt-4">
-                            <div className="flex items-center justify-between mb-3">
-                              <div className="flex items-center space-x-2">
-                                <span className="font-semibold">#{index + 1}</span>
-                                <span className="font-medium">{summary.team_name}</span>
-                              </div>
-                              <Badge variant="outline" className="font-mono">
-                                Total: {summary.total_score} {activity.unit}
-                              </Badge>
+                        <div key={summary.team_id} className="rounded-xl border border-border bg-card p-4">
+                          <div className="mb-3 flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="tabular font-mono text-xs text-muted-foreground">#{index + 1}</span>
+                              <span className="truncate font-semibold tracking-tight text-foreground">{summary.team_name}</span>
                             </div>
-                            
-                            <div className="space-y-2 text-sm">
-                              <div className="flex justify-between">
-                                <span>Team Placement Bonus:</span>
-                                <span className={summary.placement_bonus > 0 ? 'text-green-600 font-medium' : summary.placement_bonus < 0 ? 'text-red-600 font-medium' : ''}>
-                                  {summary.placement_bonus > 0 ? '+' : ''}{summary.placement_bonus} pts
-                                </span>
-                              </div>
-                              
-                              <div className="space-y-1">
-                                <div className="flex justify-between">
-                                  <span>Individual Performance Bonuses:</span>
-                                  <span className={summary.total_individual_bonuses > 0 ? 'text-green-600 font-medium' : summary.total_individual_bonuses < 0 ? 'text-red-600 font-medium' : ''}>
-                                    {summary.total_individual_bonuses > 0 ? '+' : ''}{summary.total_individual_bonuses} pts
-                                  </span>
-                                </div>
+                            <span className="tabular shrink-0 font-mono text-xs text-muted-foreground">
+                              {summary.total_score} {totalLabel}
+                            </span>
+                          </div>
+
+                          <div className="space-y-2 text-sm">
+                            <div className="flex items-center justify-between">
+                              <span className="text-muted-foreground">Team placement</span>
+                              <span className={`tabular font-mono font-medium ${deltaClass(summary.placement_bonus)}`}>
+                                {signed(summary.placement_bonus)}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center justify-between">
+                              <span className="text-muted-foreground">Individual bonuses</span>
+                              <span className={`tabular font-mono font-medium ${deltaClass(summary.total_individual_bonuses)}`}>
+                                {signed(summary.total_individual_bonuses)}
+                              </span>
+                            </div>
+                            {summary.individual_bonuses.length > 0 && (
+                              <div className="space-y-1 rounded-lg bg-surface-2 px-3 py-2">
                                 {summary.individual_bonuses.map((bonus, idx) => (
-                                  <div key={idx} className="text-xs text-gray-600 ml-4">
-                                    • {bonus.participant}: {bonus.reason} ({bonus.bonus > 0 ? '+' : ''}{bonus.bonus} pts)
+                                  <div key={idx} className="flex items-center justify-between gap-2 text-xs">
+                                    <span className="min-w-0 truncate text-muted-foreground">
+                                      <span className="text-foreground">{bonus.participant}</span> · {bonus.reason}
+                                    </span>
+                                    <span className={`tabular shrink-0 font-mono ${deltaClass(bonus.bonus)}`}>
+                                      {signed(bonus.bonus)}
+                                    </span>
                                   </div>
                                 ))}
                               </div>
-                              
-                              <Separator />
-                              
-                              <div className="flex justify-between font-medium">
-                                <span>Final Points Earned:</span>
-                                <span className={summary.final_points > 0 ? 'text-green-600' : summary.final_points < 0 ? 'text-red-600' : ''}>
-                                  {summary.final_points > 0 ? '+' : ''}{summary.final_points} pts
-                                </span>
-                              </div>
-                            </div>
-                          </CardContent>
-                        </Card>
+                            )}
+                          </div>
+
+                          <div className="mt-3 flex items-end justify-between border-t border-border pt-3">
+                            <span className="eyebrow">Points earned</span>
+                            <span className={`tabular text-3xl font-semibold tracking-tight ${summary.final_points > 0 ? 'text-primary' : summary.final_points < 0 ? 'text-destructive' : 'text-foreground'}`}>
+                              {signed(summary.final_points)}
+                              <span className="ml-1 text-sm font-normal text-muted-foreground">pts</span>
+                            </span>
+                          </div>
+                        </div>
                       ))}
                   </div>
                 )}
@@ -656,32 +894,34 @@ const ScoreEntry = ({
 
               {/* Individual Leaderboard & Podium */}
               <div className="space-y-4">
-                <h3 className="font-semibold text-lg flex items-center">
-                  <Trophy className="h-5 w-5 mr-2 text-yellow-500" />
-                  Individual Leaderboard
-                </h3>
-                
+                <div>
+                  <div className="eyebrow flex items-center gap-1.5">
+                    <Trophy className="h-3.5 w-3.5" />
+                    Rankings
+                  </div>
+                  <h3 className="text-lg font-semibold tracking-tight">Individual leaderboard</h3>
+                </div>
+
                 {(() => {
                   // Get all participants with scores, sorted by score descending
+                  const effectiveScores = getEffectiveScores();
                   const allParticipantsWithScores = participants
                     .map(p => ({
                       ...p,
-                      score: individualScores[p.id] || 0,
+                      score: effectiveScores[p.id] || 0,
                       team_name: teams.find(t => t.id === p.team_id)?.name || 'Unknown'
                     }))
-                    .filter(p => p.score > 0)
+                    .filter(p => format === 'score' ? p.score > 0 : p.id in effectiveScores)
                     .sort((a, b) => b.score - a.score);
 
                   if (allParticipantsWithScores.length === 0) {
                     return (
-                      <Card>
-                        <CardContent className="pt-6">
-                          <div className="text-center text-gray-500 py-8">
-                            <Trophy className="h-12 w-12 mx-auto mb-3 text-gray-300" />
-                            <p>Enter scores to see the leaderboard!</p>
-                          </div>
-                        </CardContent>
-                      </Card>
+                      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border px-6 py-12 text-center">
+                        <Trophy className="mb-3 h-8 w-8 text-muted-foreground/40" />
+                        <p className="text-sm text-muted-foreground">
+                          {format === 'matches' ? 'Add matches to see the leaderboard.' : 'Enter scores to see the leaderboard.'}
+                        </p>
+                      </div>
                     );
                   }
 
@@ -710,78 +950,60 @@ const ScoreEntry = ({
                   return (
                     <div className="space-y-4">
                       {/* Podium */}
-                      <Card className="bg-gradient-to-br from-yellow-50 to-orange-50 border-yellow-200">
-                        <CardHeader className="pb-3">
-                          <CardTitle className="text-base text-center flex items-center justify-center">
-                            
-                            🏆 Podium
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                          <div className="flex items-end justify-center space-x-2 mb-4 flex-wrap">
-                            {/* Group participants by rank for proper tie display */}
-                            {[1, 2, 3].map(rank => {
-                              const playersAtRank = podiumParticipants.filter(p => p.displayRank === rank);
-                              if (playersAtRank.length === 0) return null;
+                      <div className="rounded-xl border border-border bg-card p-5">
+                        <div className="eyebrow mb-4 text-center">Podium</div>
+                        <div className="flex flex-wrap items-end justify-center gap-3">
+                          {/* Group participants by rank for proper tie display */}
+                          {[1, 2, 3].map(rank => {
+                            const playersAtRank = podiumParticipants.filter(p => p.displayRank === rank);
+                            if (playersAtRank.length === 0) return null;
+                            const style = podiumStyles[rank];
 
-                              return playersAtRank.map((participant, index) => (
-                                <div key={participant.id} className="text-center transform hover:scale-105 transition-transform w-20 mb-2">
-                                  <div className={`w-16 flex items-center justify-center mb-2 border-2 mx-auto rounded-t-lg ${
-                                    rank === 1 ? 'h-16 bg-gradient-to-t from-yellow-400 to-yellow-300 border-yellow-500 shadow-lg' :
-                                    rank === 2 ? 'h-12 bg-gradient-to-t from-gray-300 to-gray-200 border-gray-400' :
-                                    'h-10 bg-gradient-to-t from-amber-600 to-amber-500 border-amber-700'
-                                  }`}>
-                                    <span className={`text-white font-bold ${rank === 1 ? 'text-xl' : rank === 2 ? 'text-lg' : 'text-base'}`}>
-                                      {rank}
-                                    </span>
-                                  </div>
-                                  <div className={`w-20 font-medium truncate ${
-                                    rank === 1 ? 'text-sm font-bold text-yellow-700' : 'text-xs'
-                                  }`} title={participant.name}>
-                                    {participant.name}
-                                  </div>
-                                  <div className={`text-gray-600 ${
-                                    rank === 1 ? 'text-sm font-medium text-yellow-600' : 'text-xs'
-                                  }`}>
-                                    {participant.score} {activity.unit}
-                                  </div>
-                                  <div className="text-xs text-blue-600 truncate" title={participant.team_name}>
-                                    ({participant.team_name})
-                                  </div>
+                            return playersAtRank.map((participant) => (
+                              <div key={participant.id} className="flex w-20 flex-col items-center text-center">
+                                <div className={`mb-1 w-20 truncate text-sm ${rank === 1 ? 'font-semibold text-foreground' : 'font-medium text-foreground/90'}`} title={participant.name}>
+                                  {participant.name}
                                 </div>
-                              ));
-                            })}
-                          </div>
-                        </CardContent>
-                      </Card>
+                                <div className="tabular mb-0.5 font-mono text-xs text-muted-foreground">
+                                  {scoreLabel(participant.id, participant.score)}
+                                </div>
+                                <div className="mb-2 w-20 truncate text-[11px] text-muted-foreground/70" title={participant.team_name}>
+                                  {participant.team_name}
+                                </div>
+                                <div className={`flex w-16 items-start justify-center rounded-t-lg border pt-2 ${style.block} ${style.height}`}>
+                                  <span className={`tabular font-semibold ${style.text} ${rank === 1 ? 'text-xl' : 'text-base'}`}>
+                                    {rank}
+                                  </span>
+                                </div>
+                              </div>
+                            ));
+                          })}
+                        </div>
+                      </div>
 
                       {/* Rest of participants */}
                       {restOfParticipants.length > 0 && (
-                        <Card>
-                          <CardHeader className="pb-3">
-                            <CardTitle className="text-base">Other Participants</CardTitle>
-                          </CardHeader>
-                          <CardContent>
-                            <div className="space-y-2">
-                              {restOfParticipants.map((participant) => (
-                                <div key={participant.id} className="flex items-center justify-between p-2 rounded-lg bg-gray-50 hover:bg-gray-100 transition-colors">
-                                  <div className="flex items-center space-x-3">
-                                    <span className="w-6 h-6 bg-gray-200 rounded-full flex items-center justify-center text-xs font-medium text-gray-600">
-                                      {participant.displayRank}
-                                    </span>
-                                    <div>
-                                      <div className="text-sm font-medium">{participant.name}</div>
-                                      <div className="text-xs text-blue-600">({participant.team_name})</div>
-                                    </div>
+                        <div className="rounded-xl border border-border bg-card">
+                          <div className="eyebrow px-4 pt-4 pb-2">Other participants</div>
+                          <div className="divide-y divide-border">
+                            {restOfParticipants.map((participant) => (
+                              <div key={participant.id} className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-accent">
+                                <div className="flex min-w-0 items-center gap-3">
+                                  <span className="tabular w-5 shrink-0 font-mono text-xs text-muted-foreground">
+                                    {participant.displayRank}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="truncate text-sm font-medium text-foreground">{participant.name}</div>
+                                    <div className="truncate text-[11px] text-muted-foreground/70">{participant.team_name}</div>
                                   </div>
-                                  <Badge variant="outline" className="text-xs">
-                                    {participant.score} {activity.unit}
-                                  </Badge>
                                 </div>
-                              ))}
-                            </div>
-                          </CardContent>
-                        </Card>
+                                <span className="tabular shrink-0 font-mono text-xs text-muted-foreground">
+                                  {scoreLabel(participant.id, participant.score)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
                       )}
                     </div>
                   );
@@ -791,12 +1013,12 @@ const ScoreEntry = ({
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 border-t border-border pt-4">
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button onClick={saveScores} disabled={saving}>
-            {saving ? 'Saving...' : 'Save Scores'}
+            {saving ? 'Saving...' : 'Save scores'}
           </Button>
         </DialogFooter>
       </DialogContent>

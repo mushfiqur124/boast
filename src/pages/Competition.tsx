@@ -2,8 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Copy, Share2, Trophy, AlertCircle, Eye } from "lucide-react";
+import { Copy, Share2, Trophy, AlertCircle, Eye, Flag, Users, Swords, SlidersHorizontal, BarChart3 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -98,10 +97,10 @@ const Competition = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50/30 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500 mx-auto mb-4"></div>
-          <p className="text-lg text-gray-600">Loading competition...</p>
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-primary"></div>
+          <p className="text-sm text-muted-foreground">Loading competition…</p>
         </div>
       </div>
     );
@@ -109,10 +108,11 @@ const Competition = () => {
 
   if (!competition) {
     return (
-      <div className="min-h-screen bg-gray-50/30 flex items-center justify-center">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-800 mb-2">Competition Not Found</h1>
-          <p className="text-gray-600 mb-4">The competition code "{code}" could not be found.</p>
+      <div className="min-h-screen flex items-center justify-center px-4">
+        <div className="surface max-w-sm p-8 text-center">
+          <p className="eyebrow">Error</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">Competition not found</h1>
+          <p className="mt-2 mb-6 text-sm text-muted-foreground">No competition matches the code <span className="font-mono text-foreground">{code}</span>.</p>
           <Button onClick={() => window.location.href = '/'}>
             Return to Home
           </Button>
@@ -127,13 +127,13 @@ const Competition = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50/30">
+    <div className="min-h-screen">
       {/* End Competition Modal */}
       <Dialog open={showEndModal} onOpenChange={setShowEndModal}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center">
-              <AlertCircle className="h-5 w-5 text-red-500 mr-2" />
+              <AlertCircle className="h-5 w-5 text-destructive mr-2" />
               End Competition?
             </DialogTitle>
             <DialogDescription>
@@ -160,37 +160,34 @@ const Competition = () => {
       </Dialog>
 
       {/* Header */}
-      <div className="bg-white border-b border-gray-200 shadow-sm">
+      <div className="border-b border-border">
         <div className="container mx-auto px-4 py-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900">{competition.name}</h1>
-              <div className="flex items-center space-x-2 mt-2">
-                <Badge variant="outline" className="font-mono text-sm">
-                  {code}
-                </Badge>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={copyCodeToClipboard}
-                  className="h-6 w-6 p-0"
-                >
-                  <Copy className="h-3 w-3" />
-                </Button>
-              </div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <a href="/" className="eyebrow inline-flex items-center gap-1.5 transition-colors hover:text-foreground">
+                <Trophy className="h-3 w-3" /> Boast
+              </a>
+              <h1 className="mt-1.5 truncate text-2xl font-semibold tracking-tight sm:text-3xl">{competition.name}</h1>
+              <button
+                onClick={copyCodeToClipboard}
+                className="group mt-2 inline-flex items-center gap-2 rounded-md border border-border bg-card px-2 py-1 font-mono text-xs tracking-[0.2em] text-muted-foreground transition-colors hover:text-foreground"
+                title="Copy code"
+              >
+                {code}
+                <Copy className="h-3 w-3 opacity-60 group-hover:opacity-100" />
+              </button>
             </div>
-            <div className="flex items-center space-x-3">
+            <div className="flex shrink-0 items-center gap-2">
               <Button variant="outline" size="sm" onClick={shareViewOnlyUrl}>
-                <Eye className="h-4 w-4 mr-2" />
-                Share View
+                <Eye className="h-4 w-4" />
+                <span className="hidden sm:inline">Share view</span>
               </Button>
               <Button 
                 variant="destructive" 
                 size="sm"
                 onClick={() => setShowEndModal(true)}
-                className="bg-red-600 hover:bg-red-700"
               >
-                <Trophy className="h-4 w-4 mr-2" />
+                <Flag className="h-4 w-4" />
                 <span className="hidden sm:inline">End Competition</span>
                 <span className="sm:hidden">End</span>
               </Button>
@@ -202,12 +199,14 @@ const Competition = () => {
       {/* Main Content */}
       <div className="container mx-auto px-4 py-6">
         <Tabs defaultValue="draft" className="w-full">
-          <TabsList className="grid w-full grid-cols-4 mb-8 h-14 bg-gray-100/60 rounded-xl p-1">
-            <TabsTrigger value="draft" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg font-medium text-base">Team Draft</TabsTrigger>
-            <TabsTrigger value="activities" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg font-medium text-base">Activities</TabsTrigger>
-            <TabsTrigger value="scoring" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg font-medium text-base">Scoring</TabsTrigger>
-            <TabsTrigger value="dashboard" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg font-medium text-base">Dashboard</TabsTrigger>
-          </TabsList>
+          <div className="sticky top-0 z-40 -mx-4 mb-8 bg-background/80 px-4 py-3 backdrop-blur-xl">
+            <TabsList className="grid w-full grid-cols-4 sm:inline-grid sm:w-auto">
+              <TabsTrigger value="draft" className="gap-2 sm:px-5"><Users className="hidden h-4 w-4 sm:block" />Draft</TabsTrigger>
+              <TabsTrigger value="activities" className="gap-2 sm:px-5"><Swords className="hidden h-4 w-4 sm:block" />Activities</TabsTrigger>
+              <TabsTrigger value="scoring" className="gap-2 sm:px-5"><SlidersHorizontal className="hidden h-4 w-4 sm:block" />Scoring</TabsTrigger>
+              <TabsTrigger value="dashboard" className="gap-2 sm:px-5"><BarChart3 className="hidden h-4 w-4 sm:block" />Standings</TabsTrigger>
+            </TabsList>
+          </div>
 
           <TabsContent value="draft">
             <TeamDraft competitionCode={code} competitionId={competition.id} />

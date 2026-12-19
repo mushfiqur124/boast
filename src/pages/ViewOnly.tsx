@@ -41,10 +41,10 @@ const ViewOnly = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50/30 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500 mx-auto mb-4"></div>
-          <p className="text-lg text-gray-600">Loading competition...</p>
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-primary"></div>
+          <p className="text-sm text-muted-foreground">Loading competition…</p>
         </div>
       </div>
     );
@@ -52,10 +52,11 @@ const ViewOnly = () => {
 
   if (!competition) {
     return (
-      <div className="min-h-screen bg-gray-50/30 flex items-center justify-center">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-800 mb-2">Competition Not Found</h1>
-          <p className="text-gray-600 mb-4">The competition code "{code}" could not be found.</p>
+      <div className="min-h-screen flex items-center justify-center px-4">
+        <div className="surface max-w-sm p-8 text-center">
+          <p className="eyebrow">Error</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">Competition not found</h1>
+          <p className="mt-2 mb-6 text-sm text-muted-foreground">No competition matches the code <span className="font-mono text-foreground">{code}</span>.</p>
           <Button onClick={() => window.location.href = '/'}>
             Return to Home
           </Button>
@@ -65,24 +66,28 @@ const ViewOnly = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50/30">
+    <div className="min-h-screen">
       {/* Header */}
-      <div className="bg-white border-b border-gray-200 shadow-sm">
-        <div className="container mx-auto px-4 py-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="flex items-center space-x-3 mb-2">
-                <Eye className="h-6 w-6 text-gray-500" />
-                <span className="text-sm text-gray-500 font-medium">View Only</span>
+      <div className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-xl">
+        <div className="container mx-auto px-4 py-5">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="mb-1 flex items-center gap-2">
+                <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                <span className="eyebrow">Spectator view</span>
               </div>
-              <h1 className="text-3xl font-bold text-gray-900">{competition.name}</h1>
+              <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">{competition.name}</h1>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+              Live
             </div>
           </div>
         </div>
       </div>
 
       {/* Dashboard Content */}
-      <div className="container mx-auto px-4 py-6">
+      <div className="container mx-auto px-4 py-8">
         <Dashboard competitionCode={code} competitionId={competition.id} />
       </div>
     </div>

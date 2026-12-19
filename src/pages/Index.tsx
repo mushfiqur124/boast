@@ -1,10 +1,8 @@
 import React from 'react';
 import { useState } from 'react';
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Trophy, Users, Zap } from "lucide-react";
+import { Trophy, Users, Zap, ArrowRight, Swords } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -118,140 +116,145 @@ const Index = () => {
     }
   };
 
+  const preview = [
+    { name: 'Team Alpha', score: 245, delta: '+50' },
+    { name: 'Team Bravo', score: 210, delta: '+10' },
+    { name: 'Team Charlie', score: 165, delta: '−5' },
+  ];
+
   return (
-    <div className="min-h-screen bg-gray-50/30">
-      <div className="container mx-auto px-4 py-16">
-        {/* Header */}
-        <div className="text-center mb-12">
-          <div className="flex items-center justify-center mb-6">
-            <Trophy className="h-16 w-16 text-amber-500 mr-4 drop-shadow-md" />
-            <h1 className="text-6xl font-bold text-gray-900 drop-shadow-lg">
-               Boast
-            </h1>
+    <div className="min-h-screen">
+      {/* Nav */}
+      <header className="container mx-auto flex items-center justify-between px-4 py-6">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Trophy className="h-4 w-4" />
           </div>
-          <p className="text-xl text-gray-600 max-w-2xl mx-auto leading-relaxed">
-            The ultimate team competition organizer for friend groups. Draft teams, compete in activities, and crown the champions!
-          </p>
+          <span className="text-lg font-semibold tracking-tight">Boast</span>
         </div>
+        <span className="hidden text-sm text-muted-foreground sm:block">For friend groups who take games too seriously</span>
+      </header>
 
-        {/* Hero Section: Image + Action Cards */}
-        <div className="max-w-7xl mx-auto grid lg:grid-cols-2 gap-12 items-center mb-20">
-          {/* Competition Illustration */}
-          <div className="flex justify-center lg:justify-end">
-            <div className="relative">
-              {/* Landing page image from Supabase storage */}
-              <img 
-                src="https://kmpgxzrvvhikfnrlyrph.supabase.co/storage/v1/object/public/assets//image-landing-page-final.png" 
-                alt="Competition trophy and podium illustration"
-                className="w-64 md:w-80 lg:w-96 h-auto hover:scale-105 transition-transform duration-300 drop-shadow-lg"
-                loading="lazy"
-              />
+      <main className="container mx-auto px-4 pb-24 pt-10 lg:pt-20">
+        <div className="mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-[1.1fr_1fr]">
+          {/* Left: pitch + actions */}
+          <div>
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+              Draft. Compete. Boast.
             </div>
-          </div>
+            <h1 className="text-5xl font-semibold leading-[1.02] tracking-tighter sm:text-6xl lg:text-7xl">
+              Settle it.
+              <br />
+              <span className="text-muted-foreground">Keep score.</span>
+            </h1>
+            <p className="mt-6 max-w-md text-lg leading-relaxed text-muted-foreground">
+              Run your own olympics. Draft teams, log every match, and see who comes out on top.
+            </p>
 
-          {/* Action Cards */}
-          <div className="space-y-8 lg:pl-8">
-          {/* Create New Competition */}
-          <Card className="border-0 shadow-md hover:shadow-lg transition-all duration-200 bg-white">
-            <CardHeader className="pb-4">
-              <div className="flex items-center space-x-4">
-                <div className="p-3 bg-blue-50 rounded-xl">
-                  <Zap className="h-7 w-7 text-blue-600" />
-                </div>
-                <div>
-                  <CardTitle className="text-xl text-gray-900">Start New Competition</CardTitle>
-                  <CardDescription className="text-gray-500">Create a fresh competition and gather your team</CardDescription>
+            <div className="mt-10 max-w-md space-y-3">
+              <div className="surface p-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    id="competition-name"
+                    aria-label="Competition name"
+                    placeholder="Name your competition"
+                    value={competitionName}
+                    onChange={(e) => setCompetitionName(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleCreateCompetition()}
+                    className="h-11 border-transparent bg-transparent hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
+                  />
+                  <Button onClick={handleCreateCompetition} disabled={loading} className="h-11 shrink-0 px-5">
+                    {loading ? "Creating..." : <>Start <ArrowRight className="h-4 w-4" /></>}
+                  </Button>
                 </div>
               </div>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="space-y-3">
-                <Label htmlFor="competition-name" className="text-sm font-medium text-gray-700">Competition Name</Label>
-                <Input 
-                  id="competition-name"
-                  placeholder="e.g., Dawg Olympics 2024"
-                  value={competitionName}
-                  onChange={(e) => setCompetitionName(e.target.value)}
-                  className="border-gray-200 focus:border-blue-500 focus:ring-blue-500"
-                />
-              </div>
-              <Button 
-                onClick={handleCreateCompetition}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white border-0 h-11"
-                disabled={loading}
-              >
-                {loading ? "Creating..." : "Create Competition"}
-              </Button>
-            </CardContent>
-          </Card>
 
-                      {/* Join Existing Competition */}
-            <Card className="border-0 shadow-md hover:shadow-lg transition-all duration-200 bg-white">
-              <CardHeader className="pb-4">
-                <div className="flex items-center space-x-4">
-                  <div className="p-3 bg-emerald-50 rounded-xl">
-                    <Users className="h-7 w-7 text-emerald-600" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-xl text-gray-900">Join Existing Competition</CardTitle>
-                    <CardDescription className="text-gray-500">Enter your competition code to join the action</CardDescription>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <div className="space-y-3">
-                  <Label htmlFor="join-code" className="text-sm font-medium text-gray-700">Competition Code</Label>
-                  <Input 
+              <div className="flex items-center gap-3 py-1">
+                <div className="h-px flex-1 bg-border" />
+                <span className="eyebrow">or join with a code</span>
+                <div className="h-px flex-1 bg-border" />
+              </div>
+
+              <div className="surface p-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
                     id="join-code"
-                    placeholder="Enter 6-character code"
+                    aria-label="Competition code"
+                    placeholder="ABC123"
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                    className="border-gray-200 focus:border-emerald-500 focus:ring-emerald-500 uppercase"
+                    onKeyDown={(e) => e.key === 'Enter' && handleJoinCompetition()}
+                    className="h-11 border-transparent bg-transparent font-mono uppercase tracking-[0.3em] hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
                     maxLength={6}
                   />
+                  <Button variant="outline" onClick={handleJoinCompetition} disabled={loading} className="h-11 shrink-0 px-5">
+                    {loading ? "Joining..." : "Join"}
+                  </Button>
                 </div>
-                <Button 
-                  onClick={handleJoinCompetition}
-                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white border-0 h-11"
-                  disabled={loading}
-                >
-                  {loading ? "Joining..." : "Join Competition"}
-                </Button>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: live leaderboard preview */}
+          <div className="relative">
+            <div className="surface overflow-hidden">
+              <div className="flex items-center justify-between border-b border-border px-5 py-4">
+                <div>
+                  <p className="eyebrow">Live standings</p>
+                  <p className="mt-1 font-semibold tracking-tight">Summer Games</p>
+                </div>
+                <div className="flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+                  Live
+                </div>
+              </div>
+              <div className="divide-y divide-border">
+                {preview.map((team, i) => (
+                  <div key={team.name} className={`flex items-center gap-4 px-5 py-4 ${i === 0 ? 'bg-primary/[0.04]' : ''}`}>
+                    <span className={`w-5 font-mono text-sm tabular ${i === 0 ? 'text-primary' : 'text-muted-foreground'}`}>{i + 1}</span>
+                    <span className="flex-1 font-medium">{team.name}</span>
+                    <span className={`font-mono text-xs tabular ${team.delta.startsWith('+') ? 'text-success' : 'text-destructive'}`}>{team.delta}</span>
+                    <span className="w-14 text-right text-xl font-semibold tabular tracking-tight">{team.score}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-3 divide-x divide-border border-t border-border">
+                {[
+                  { label: 'Activities', value: '12' },
+                  { label: 'Players', value: '16' },
+                  { label: 'Matches', value: '38' },
+                ].map(stat => (
+                  <div key={stat.label} className="px-5 py-4">
+                    <p className="eyebrow">{stat.label}</p>
+                    <p className="mt-1 text-2xl font-semibold tabular tracking-tight">{stat.value}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="surface absolute -bottom-6 -left-4 hidden items-center gap-3 px-4 py-3 shadow-2xl shadow-black/60 sm:flex">
+              <Swords className="h-4 w-4 text-primary" />
+              <span className="text-sm"><span className="font-medium">Maya</span> <span className="text-muted-foreground">def.</span> <span className="text-muted-foreground">Jordan</span></span>
+              <span className="eyebrow">Arm wrestle</span>
+            </div>
           </div>
         </div>
 
-        {/* Features Preview */}
-        <div className="max-w-5xl mx-auto">
-          <h2 className="text-3xl font-bold text-center mb-12 text-gray-900">
-            Everything you need for epic team competitions
-          </h2>
-          <div className="grid md:grid-cols-3 gap-8">
-            <div className="text-center p-8 bg-white rounded-2xl shadow-md border border-gray-100/50">
-              <div className="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center mx-auto mb-6">
-                <Users className="h-8 w-8 text-blue-600" />
-              </div>
-              <h3 className="font-semibold text-gray-900 mb-3 text-lg">Team Drafting</h3>
-              <p className="text-gray-600 leading-relaxed">Interactive coin flip and drag-and-drop team selection</p>
+        {/* Features */}
+        <div className="mx-auto mt-32 grid max-w-6xl gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-3">
+          {[
+            { icon: Users, title: 'Team draft', body: 'Coin flip for first pick, then draft players onto teams.' },
+            { icon: Zap, title: 'Live scoring', body: 'Team games, scores, placements and head-to-head matches.' },
+            { icon: Trophy, title: 'Final results', body: 'Standings, podiums and an MVP when the games are over.' },
+          ].map(({ icon: Icon, title, body }) => (
+            <div key={title} className="bg-card p-8">
+              <Icon className="h-5 w-5 text-primary" />
+              <h3 className="mt-6 font-semibold">{title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
             </div>
-            <div className="text-center p-8 bg-white rounded-2xl shadow-md border border-gray-100/50">
-              <div className="w-16 h-16 bg-purple-50 rounded-2xl flex items-center justify-center mx-auto mb-6">
-                <Zap className="h-8 w-8 text-purple-600" />
-              </div>
-              <h3 className="font-semibold text-gray-900 mb-3 text-lg">Live Scoring</h3>
-              <p className="text-gray-600 leading-relaxed">Real-time score tracking for team and individual competitions</p>
-            </div>
-            <div className="text-center p-8 bg-white rounded-2xl shadow-md border border-gray-100/50">
-              <div className="w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center mx-auto mb-6">
-                <Trophy className="h-8 w-8 text-amber-600" />
-              </div>
-              <h3 className="font-semibold text-gray-900 mb-3 text-lg">Competition Dashboard</h3>
-              <p className="text-gray-600 leading-relaxed">Beautiful overview of teams, scores, and achievements</p>
-            </div>
-          </div>
+          ))}
         </div>
-      </div>
+      </main>
     </div>
   );
 };

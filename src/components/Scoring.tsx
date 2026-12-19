@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { Settings, Save, RefreshCw } from "lucide-react";
+import { Settings, Save, RefreshCw, AlertTriangle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 
@@ -26,6 +26,16 @@ const Scoring = ({ competitionCode, competitionId }: { competitionCode: string, 
     lastPlace: -5
   });
 
+  // Raw text the user is typing in each rule input, so that '' or '-' can be
+  // held while editing instead of snapping to 0.
+  const [ruleDrafts, setRuleDrafts] = useState<Record<keyof ScoringRules, string>>({
+    teamWin: '50',
+    teamLoss: '0',
+    firstPlace: '10',
+    secondPlace: '5',
+    lastPlace: '-5'
+  });
+
   const [hasChanges, setHasChanges] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -34,6 +44,14 @@ const Scoring = ({ competitionCode, competitionId }: { competitionCode: string, 
   useEffect(() => {
     loadScoringRules();
   }, [competitionId]);
+
+  const toDrafts = (rules: ScoringRules): Record<keyof ScoringRules, string> => ({
+    teamWin: String(rules.teamWin),
+    teamLoss: String(rules.teamLoss),
+    firstPlace: String(rules.firstPlace),
+    secondPlace: String(rules.secondPlace),
+    lastPlace: String(rules.lastPlace)
+  });
 
   const loadScoringRules = async () => {
     try {
@@ -48,13 +66,15 @@ const Scoring = ({ competitionCode, competitionId }: { competitionCode: string, 
       }
 
       if (data) {
-        setScoringRules({
+        const loadedRules: ScoringRules = {
           teamWin: data.team_win_points,
           teamLoss: data.team_loss_points,
           firstPlace: data.first_place_bonus,
           secondPlace: data.second_place_bonus,
           lastPlace: data.last_place_penalty
-        });
+        };
+        setScoringRules(loadedRules);
+        setRuleDrafts(toDrafts(loadedRules));
       } else {
         // No scoring rules found, create default ones
         await createDefaultScoringRules();
@@ -91,9 +111,21 @@ const Scoring = ({ competitionCode, competitionId }: { competitionCode: string, 
   };
 
   const updateRule = (key: keyof ScoringRules, value: string) => {
-    const numValue = parseInt(value) || 0;
-    setScoringRules(prev => ({ ...prev, [key]: numValue }));
+    setRuleDrafts(prev => ({ ...prev, [key]: value }));
     setHasChanges(true);
+    // '' and '-' are pending input; only commit complete integers
+    if (/^-?\d+$/.test(value.trim())) {
+      const numValue = parseInt(value, 10);
+      if (Number.isFinite(numValue)) {
+        setScoringRules(prev => ({ ...prev, [key]: numValue }));
+      }
+    }
+  };
+
+  const commitRuleDraft = (key: keyof ScoringRules) => {
+    if (!/^-?\d+$/.test(ruleDrafts[key].trim())) {
+      setRuleDrafts(prev => ({ ...prev, [key]: String(scoringRules[key]) }));
+    }
   };
 
   const recalculateExistingScores = async (newRules: ScoringRules) => {
@@ -326,30 +358,51 @@ const Scoring = ({ competitionCode, competitionId }: { competitionCode: string, 
   };
 
   const resetToDefaults = () => {
-    setScoringRules({
+    const defaults: ScoringRules = {
       teamWin: 50,
       teamLoss: 0,
       firstPlace: 10,
       secondPlace: 5,
       lastPlace: -5
-    });
+    };
+    setScoringRules(defaults);
+    setRuleDrafts(toDrafts(defaults));
     setHasChanges(true);
   };
 
   if (loading) {
-    return <div className="flex items-center justify-center p-8">Loading scoring configuration...</div>;
+    return <div className="flex items-center justify-center p-8 text-sm text-muted-foreground">Loading scoring configuration...</div>;
   }
+
+  const renderRuleRow = (key: keyof ScoringRules, id: string, label: string, description: string) => (
+    <div className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
+      <div className="min-w-0">
+        <Label htmlFor={id} className="text-sm font-medium">{label}</Label>
+        <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
+      </div>
+      <Input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        value={ruleDrafts[key]}
+        onChange={(e) => updateRule(key, e.target.value)}
+        onBlur={() => commitRuleDraft(key)}
+        className="w-24 shrink-0 text-right font-mono tabular"
+      />
+    </div>
+  );
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold flex items-center">
-            <Settings className="h-6 w-6 mr-2" />
-            Scoring Configuration
-          </h2>
-          <p className="text-gray-600">Customize point values for your competition</p>
+          <p className="eyebrow flex items-center gap-1.5">
+            <Settings className="h-3.5 w-3.5" />
+            Settings
+          </p>
+          <h2 className="mt-1 text-xl font-semibold tracking-tight">Scoring Configuration</h2>
+          <p className="text-sm text-muted-foreground">Customize point values for your competition</p>
         </div>
         {hasChanges && (
           <Button onClick={saveRules} disabled={saving}>
@@ -363,155 +416,93 @@ const Scoring = ({ competitionCode, competitionId }: { competitionCode: string, 
         )}
       </div>
 
-      {/* Quick Fix Button */}
-      <Card className="bg-yellow-50 border-yellow-200">
-        <CardHeader>
-          <CardTitle className="text-yellow-800">Team Total Fix</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-yellow-700 mb-3">
-            If team totals seem incorrect, click below to recalculate them from scratch.
-          </p>
-          <Button 
-            onClick={recalculateTeamTotals} 
-            disabled={recalculating}
-            variant="outline"
-            className="border-yellow-300 text-yellow-800 hover:bg-yellow-100"
-          >
-            {recalculating ? (
-              <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <RefreshCw className="h-4 w-4 mr-2" />
-            )}
-            {recalculating ? 'Recalculating...' : 'Fix Team Totals'}
-          </Button>
-        </CardContent>
-      </Card>
-
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="grid gap-6 md:grid-cols-2">
         {/* Team Competition Scoring */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Team Competition Scoring</CardTitle>
+        <Card className="shadow-none">
+          <CardHeader className="p-5 pb-3">
+            <p className="eyebrow">Team</p>
+            <CardTitle className="mt-1 text-base font-semibold tracking-tight">Team Competition Scoring</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <Label htmlFor="team-win">Team Win Points</Label>
-              <Input
-                id="team-win"
-                type="number"
-                value={scoringRules.teamWin}
-                onChange={(e) => updateRule('teamWin', e.target.value)}
-                className="mt-1"
-              />
-              <p className="text-sm text-gray-500 mt-1">
-                Points awarded to the winning team
-              </p>
-            </div>
-            
-            <div>
-              <Label htmlFor="team-loss">Team Loss Points</Label>
-              <Input
-                id="team-loss"
-                type="number"
-                value={scoringRules.teamLoss}
-                onChange={(e) => updateRule('teamLoss', e.target.value)}
-                className="mt-1"
-              />
-              <p className="text-sm text-gray-500 mt-1">
-                Points awarded to the losing team
-              </p>
+          <CardContent className="p-5 pt-0">
+            <div className="divide-y divide-border">
+              {renderRuleRow('teamWin', 'team-win', 'Team Win Points', 'Points awarded to the winning team')}
+              {renderRuleRow('teamLoss', 'team-loss', 'Team Loss Points', 'Points awarded to the losing team')}
             </div>
           </CardContent>
         </Card>
 
         {/* Individual Competition Scoring */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Individual Competition Bonuses</CardTitle>
+        <Card className="shadow-none">
+          <CardHeader className="p-5 pb-3">
+            <p className="eyebrow">Individual</p>
+            <CardTitle className="mt-1 text-base font-semibold tracking-tight">Individual Competition Bonuses</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <Label htmlFor="first-place">1st Place Bonus</Label>
-              <Input
-                id="first-place"
-                type="number"
-                value={scoringRules.firstPlace}
-                onChange={(e) => updateRule('firstPlace', e.target.value)}
-                className="mt-1"
-              />
-              <p className="text-sm text-gray-500 mt-1">
-                Additional points for individual 1st place
-              </p>
-            </div>
-            
-            <div>
-              <Label htmlFor="second-place">2nd Place Bonus</Label>
-              <Input
-                id="second-place"
-                type="number"
-                value={scoringRules.secondPlace}
-                onChange={(e) => updateRule('secondPlace', e.target.value)}
-                className="mt-1"
-              />
-              <p className="text-sm text-gray-500 mt-1">
-                Additional points for individual 2nd place
-              </p>
-            </div>
-            
-            <div>
-              <Label htmlFor="last-place">Last Place Penalty</Label>
-              <Input
-                id="last-place"
-                type="number"
-                value={scoringRules.lastPlace}
-                onChange={(e) => updateRule('lastPlace', e.target.value)}
-                className="mt-1"
-              />
-              <p className="text-sm text-gray-500 mt-1">
-                Points deducted for individual last place
-              </p>
+          <CardContent className="p-5 pt-0">
+            <div className="divide-y divide-border">
+              {renderRuleRow('firstPlace', 'first-place', '1st Place Bonus', 'Additional points for individual 1st place')}
+              {renderRuleRow('secondPlace', 'second-place', '2nd Place Bonus', 'Additional points for individual 2nd place')}
+              {renderRuleRow('lastPlace', 'last-place', 'Last Place Penalty', 'Points deducted for individual last place')}
             </div>
           </CardContent>
         </Card>
       </div>
 
       {/* Scoring Examples */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Scoring Examples</CardTitle>
+      <Card className="shadow-none">
+        <CardHeader className="p-5 pb-3">
+          <p className="eyebrow">Preview</p>
+          <CardTitle className="mt-1 text-base font-semibold tracking-tight">Scoring Examples</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-5 pt-0">
           <div className="space-y-4">
-            <div>
-              <h4 className="font-semibold text-blue-600">Team Competition Example</h4>
-              <p className="text-sm text-gray-600">
-                Beer Pong: Team Alpha wins → Team Alpha gets +{scoringRules.teamWin} points, Team Beta gets +{scoringRules.teamLoss} points
+            <div className="rounded-lg bg-surface-2 px-4 py-3">
+              <h4 className="text-sm font-semibold">Team Competition Example</h4>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Beer Pong: Team Alpha wins → Team Alpha gets <span className="font-mono tabular text-primary">+{scoringRules.teamWin}</span> points, Team Beta gets <span className="font-mono tabular text-foreground">+{scoringRules.teamLoss}</span> points
               </p>
             </div>
-            
+
             <Separator />
-            
-            <div>
-              <h4 className="font-semibold text-purple-600">Individual Competition Example</h4>
-              <p className="text-sm text-gray-600">
-                Push-ups: Team Alpha wins overall (more total push-ups) → Team Alpha gets +{scoringRules.teamWin} points
+
+            <div className="rounded-lg bg-surface-2 px-4 py-3">
+              <h4 className="text-sm font-semibold">Individual Competition Example</h4>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Push-ups: Team Alpha wins overall (more total push-ups) → Team Alpha gets <span className="font-mono tabular text-primary">+{scoringRules.teamWin}</span> points
               </p>
-              <p className="text-sm text-gray-600">
-                Plus individual bonuses: John (1st place) adds +{scoringRules.firstPlace} to his team, 
-                Sarah (2nd place) adds +{scoringRules.secondPlace} to her team, 
-                Mike (last place) loses {Math.abs(scoringRules.lastPlace)} from his team
+              <p className="mt-1 text-sm text-muted-foreground">
+                Plus individual bonuses: John (1st place) adds <span className="font-mono tabular text-foreground">+{scoringRules.firstPlace}</span> to his team, 
+                Sarah (2nd place) adds <span className="font-mono tabular text-foreground">+{scoringRules.secondPlace}</span> to her team, 
+                Mike (last place) loses <span className="font-mono tabular text-destructive">{Math.abs(scoringRules.lastPlace)}</span> from his team
               </p>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Reset to Defaults */}
-      <div className="flex justify-center">
-        <Button variant="outline" onClick={resetToDefaults}>
-          Reset to Default Values
-        </Button>
+      {/* Maintenance */}
+      <div className="surface flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+          <div>
+            <p className="text-sm font-medium">Team Total Fix</p>
+            <p className="text-sm text-muted-foreground">
+              If team totals seem incorrect, recalculate them from scratch.
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button 
+            onClick={recalculateTeamTotals} 
+            disabled={recalculating}
+            variant="outline"
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${recalculating ? 'animate-spin' : ''}`} />
+            {recalculating ? 'Recalculating...' : 'Fix Team Totals'}
+          </Button>
+          <Button variant="ghost" onClick={resetToDefaults}>
+            Reset to Defaults
+          </Button>
+        </div>
       </div>
     </div>
   );

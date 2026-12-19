@@ -14,6 +14,7 @@ export type Database = {
           competition_id: string
           completed: boolean
           created_at: string
+          format: string
           id: string
           name: string
           type: string
@@ -24,6 +25,7 @@ export type Database = {
           competition_id: string
           completed?: boolean
           created_at?: string
+          format?: string
           id?: string
           name: string
           type: string
@@ -34,6 +36,7 @@ export type Database = {
           competition_id?: string
           completed?: boolean
           created_at?: string
+          format?: string
           id?: string
           name?: string
           type?: string
@@ -73,6 +76,41 @@ export type Database = {
           status?: string
         }
         Relationships: []
+      }
+      matches: {
+        Row: {
+          activity_id: string
+          created_at: string
+          id: string
+          player1_id: string
+          player2_id: string
+          winner_id: string
+        }
+        Insert: {
+          activity_id: string
+          created_at?: string
+          id?: string
+          player1_id: string
+          player2_id: string
+          winner_id: string
+        }
+        Update: {
+          activity_id?: string
+          created_at?: string
+          id?: string
+          player1_id?: string
+          player2_id?: string
+          winner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "matches_activity_id_fkey"
+            columns: ["activity_id"]
+            isOneToOne: false
+            referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       participants: {
         Row: {

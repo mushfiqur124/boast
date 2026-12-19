@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Trophy, Users, Target, Star, Crown } from "lucide-react";
+import { Trophy, Users, User, Target, Star, Crown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 interface Team {
@@ -119,7 +119,7 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
       <Badge 
         key={score.team_id} 
         variant="outline" 
-        className={`ml-1 ${score.points_earned > 0 ? 'bg-green-100 text-green-800' : score.points_earned < 0 ? 'bg-red-100 text-red-800' : 'bg-gray-100 text-gray-800'}`}
+        className={`tabular font-mono ${score.points_earned > 0 ? 'border-success/25 bg-success/10 text-success' : score.points_earned < 0 ? 'border-destructive/25 bg-destructive/10 text-destructive' : ''}`}
       >
         {score.team_name}: {score.points_earned > 0 ? '+' : ''}{score.points_earned}
       </Badge>
@@ -134,147 +134,152 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
   const totalActivities = activities.length;
 
   if (loading) {
-    return <div className="flex items-center justify-center p-8">Loading dashboard...</div>;
+    return <div className="flex items-center justify-center p-8 text-sm text-muted-foreground">Loading dashboard...</div>;
   }
+
+  const stats = [
+    { label: 'Teams', value: teams.length, icon: Users },
+    { label: 'Participants', value: participants.length, icon: Star },
+    { label: 'Activities', value: totalActivities, icon: Target },
+    { label: 'Completed', value: completedActivities, icon: Trophy, suffix: totalActivities > 0 ? `/${totalActivities}` : undefined },
+  ];
 
   return (
     <div className="space-y-6">
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="shadow-sm">
-          <CardContent className="pt-6">
-            <div className="flex items-center space-x-2">
-              <Users className="h-8 w-8 text-blue-500" />
-              <div>
-                <p className="text-2xl font-bold">{teams.length}</p>
-                <p className="text-xs text-muted-foreground">Teams</p>
+      {/* Stats Tiles */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {stats.map(stat => {
+          const Icon = stat.icon;
+          return (
+            <div key={stat.label} className="surface p-4">
+              <div className="flex items-center justify-between">
+                <p className="eyebrow">{stat.label}</p>
+                <Icon className="h-4 w-4 text-muted-foreground" />
               </div>
+              <p className="mt-3 text-3xl font-semibold tracking-tight tabular">
+                {stat.value}
+                {stat.suffix && <span className="text-lg text-muted-foreground">{stat.suffix}</span>}
+              </p>
             </div>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-sm">
-          <CardContent className="pt-6">
-            <div className="flex items-center space-x-2">
-              <Star className="h-8 w-8 text-purple-500" />
-              <div>
-                <p className="text-2xl font-bold">{participants.length}</p>
-                <p className="text-xs text-muted-foreground">Participants</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-sm">
-          <CardContent className="pt-6">
-            <div className="flex items-center space-x-2">
-              <Target className="h-8 w-8 text-green-500" />
-              <div>
-                <p className="text-2xl font-bold">{totalActivities}</p>
-                <p className="text-xs text-muted-foreground">Activities</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-sm">
-          <CardContent className="pt-6">
-            <div className="flex items-center space-x-2">
-              <Trophy className="h-8 w-8 text-yellow-500" />
-              <div>
-                <p className="text-2xl font-bold">{completedActivities}</p>
-                <p className="text-xs text-muted-foreground">Completed</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+          );
+        })}
       </div>
 
       {/* Leaderboard */}
-      <Card className="shadow-sm">
-        <CardHeader>
-          <CardTitle className="flex items-center">
-            <Trophy className="h-5 w-5 mr-2 text-yellow-500" />
-            Team Leaderboard
-          </CardTitle>
+      <Card className="shadow-none">
+        <CardHeader className="p-5 pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="eyebrow">Live standings</p>
+              <CardTitle className="mt-1 text-lg font-semibold tracking-tight">Team Leaderboard</CardTitle>
+            </div>
+            <Trophy className="h-4 w-4 text-muted-foreground" />
+          </div>
         </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {teams.length === 0 ? (
-              <p className="text-center text-gray-500 py-4">No teams registered yet</p>
-            ) : (
-              teams.map((team, index) => {
+        <CardContent className="p-5 pt-0">
+          {teams.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">No teams registered yet</p>
+          ) : (
+            <div className="space-y-2">
+              {teams.map((team, index) => {
                 const teamMembers = getTeamMembers(team.id);
+                const isLeader = index === 0;
                 return (
-                  <div key={team.id} className="flex items-center justify-between p-3 rounded-lg bg-gray-50">
-                    <div className="flex items-center space-x-3">
-                      <div className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-100 text-blue-600 font-semibold">
-                        #{index + 1}
+                  <div
+                    key={team.id}
+                    className={`relative flex items-center gap-4 overflow-hidden rounded-lg border px-4 py-3 transition-colors ${
+                      isLeader
+                        ? 'border-primary/25 bg-primary/10'
+                        : 'border-border bg-surface-2 hover:border-muted-foreground/30'
+                    }`}
+                  >
+                    {isLeader && <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />}
+                    <span
+                      className={`w-6 shrink-0 font-mono text-sm tabular ${isLeader ? 'text-primary' : 'text-muted-foreground'}`}
+                    >
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <h3 className="truncate font-semibold tracking-tight">{team.name}</h3>
+                        {isLeader && <Crown className="h-4 w-4 shrink-0 text-primary" />}
                       </div>
-                      <div>
-                        <h3 className="font-semibold">{team.name}</h3>
-                        <div className="flex flex-wrap gap-1 mt-1">
+                      {teamMembers.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
                           {teamMembers.map(member => (
                             <Badge 
                               key={member.id}
-                              variant={member.name === team.captain ? "default" : "secondary"}
-                              className={`text-xs ${member.name === team.captain ? "bg-yellow-500 hover:bg-yellow-600" : ""}`}
+                              variant={member.name === team.captain ? "outline" : "secondary"}
+                              className={`text-xs font-normal ${member.name === team.captain ? "border-gold/30 bg-gold/15 text-gold" : ""}`}
                             >
                               {member.name === team.captain && <Crown className="h-3 w-3 mr-1" />}
                               {member.name}
                             </Badge>
                           ))}
                         </div>
-                      </div>
+                      )}
                     </div>
-                    <Badge variant="outline" className="text-lg font-bold">
-                      {team.total_score} pts
-                    </Badge>
+                    <div className="shrink-0 text-right">
+                      <p className={`text-2xl font-semibold tracking-tight tabular sm:text-3xl ${isLeader ? 'text-primary' : 'text-foreground'}`}>
+                        {team.total_score}
+                      </p>
+                      <p className="eyebrow">pts</p>
+                    </div>
                   </div>
                 );
-              })
-            )}
-          </div>
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
       {/* Activities Progress */}
-      <Card className="shadow-sm">
-        <CardHeader>
-          <CardTitle>Activities Progress</CardTitle>
+      <Card className="shadow-none">
+        <CardHeader className="p-5 pb-3">
+          <p className="eyebrow">Progress</p>
+          <CardTitle className="mt-1 text-lg font-semibold tracking-tight">Activities</CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {activities.length === 0 ? (
-              <p className="text-center text-gray-500 py-4">No activities added yet</p>
-            ) : (
-              activities.map(activity => (
-                <div key={activity.id} className="flex items-center justify-between p-3 rounded-lg bg-gray-50">
-                  <div className="flex items-center space-x-3">
+        <CardContent className="p-5 pt-0">
+          {activities.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">No activities added yet</p>
+          ) : (
+            <div className="divide-y divide-border">
+              {activities.map(activity => (
+                <div key={activity.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
                     {activity.type === 'team' ? (
-                      <Users className="h-5 w-5 text-blue-500" />
+                      <Users className="h-4 w-4 text-muted-foreground" />
                     ) : (
-                      <Trophy className="h-5 w-5 text-amber-500" />
+                      <User className="h-4 w-4 text-muted-foreground" />
                     )}
-                    <div className="flex-1">
-                      <span className="font-medium">{activity.name}</span>
-                      <div className="flex items-center flex-wrap mt-1">
-                        <Badge variant={activity.completed ? 'default' : 'secondary'}>
-                          {activity.completed ? 'Completed' : 'Pending'}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium">{activity.name}</span>
+                      {activity.completed ? (
+                        <Badge variant="outline" className="shrink-0 border-success/25 bg-success/10 text-success">
+                          Completed
                         </Badge>
-                        {activity.completed && activity.winner && (
-                          <Badge variant="outline" className="bg-yellow-100 text-yellow-800 ml-1">
-                            🏆 {activity.winner}
-                          </Badge>
-                        )}
-                        {activity.completed && getActivityScoreDisplay(activity.id)}
-                      </div>
+                      ) : (
+                        <Badge variant="secondary" className="shrink-0">Pending</Badge>
+                      )}
                     </div>
+                    {activity.completed && (activity.winner || activityScores.some(s => s.activity_id === activity.id)) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {activity.winner && (
+                          <span className="mr-1 flex items-center gap-1 text-sm font-medium text-primary">
+                            <Crown className="h-3.5 w-3.5" />
+                            {activity.winner}
+                          </span>
+                        )}
+                        {getActivityScoreDisplay(activity.id)}
+                      </div>
+                    )}
                   </div>
                 </div>
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

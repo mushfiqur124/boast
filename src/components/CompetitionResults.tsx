@@ -5,6 +5,7 @@ import { Trophy, Crown, Star, Medal, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import confetti from 'canvas-confetti';
+import { ordinal } from '@/lib/activityFormat';
 
 interface Team {
   id: string;
@@ -22,6 +23,7 @@ interface Activity {
   name: string;
   type: string;
   unit: string | null;
+  format?: string;
   winner: string | null;
   completed: boolean;
 }
@@ -45,6 +47,7 @@ interface IndividualResult {
   team_name: string;
   team_id: string;
   score: number;
+  label: string;
   rank: number;
 }
 
@@ -239,6 +242,12 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
           team_name: team?.name || '',
           team_id: team?.id || '',
           score: score.individual_score || 0,
+          // individual_score is higher-is-better; value holds the place (placement) or losses (matches)
+          label: activity.format === 'placement'
+            ? `${ordinal(score.value || 0)}`
+            : activity.format === 'matches'
+              ? `${score.individual_score || 0}W–${score.value || 0}L`
+              : `${score.individual_score || 0}`,
           rank: 0
         };
       }) || [];
@@ -333,51 +342,64 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
 
   const winningTeam = teams[0];
 
+  const podiumStyles: Record<number, { block: string; text: string; height: string }> = {
+    1: { block: 'bg-gold/15 border-gold/30', text: 'text-gold', height: 'h-28' },
+    2: { block: 'bg-silver/15 border-silver/30', text: 'text-silver', height: 'h-20' },
+    3: { block: 'bg-bronze/15 border-bronze/30', text: 'text-bronze', height: 'h-14' },
+  };
+
+  const rankBadgeClass = (rank: number) =>
+    rank === 1 ? 'bg-gold/15 text-gold border-gold/30' :
+    rank === 2 ? 'bg-silver/15 text-silver border-silver/30' :
+    rank === 3 ? 'bg-bronze/15 text-bronze border-bronze/30' :
+    'bg-secondary text-muted-foreground border-border';
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50/30 flex items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500 mx-auto mb-4"></div>
-          <p className="text-lg text-gray-600">Loading results...</p>
+          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-2 border-border border-t-primary"></div>
+          <p className="text-sm text-muted-foreground">Loading results...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-yellow-50 to-orange-50 p-6">
-      <div className="container mx-auto space-y-8">
+    <div className="min-h-screen bg-background px-4 py-10 sm:px-6">
+      <div className="mx-auto max-w-5xl space-y-6">
         {/* Winner Announcement */}
-        <div className="text-center mb-12">
+        <div className="py-8 text-center sm:py-12">
           {drumRolling && (
-            <div className="space-y-6">
-              <div className="animate-bounce">
-                <Sparkles className="h-16 w-16 text-yellow-500 mx-auto animate-pulse" />
-              </div>
-              <h1 className="text-4xl font-bold text-gray-800 animate-pulse">
-                🥁 Calculating Winner... 🥁
+            <div className="space-y-4">
+              <Sparkles className="mx-auto h-6 w-6 animate-pulse text-primary" />
+              <p className="eyebrow">Final results</p>
+              <h1 className="animate-pulse text-3xl font-semibold tracking-tight sm:text-4xl">
+                Calculating winner…
               </h1>
-              <p className="text-xl text-gray-600">The moment of truth approaches...</p>
+              <p className="text-sm text-muted-foreground">The moment of truth approaches.</p>
             </div>
           )}
 
           {showWinner && winningTeam && (
-            <div className="space-y-6 animate-fade-in">
-              <div className="flex items-center justify-center mb-4">
-                <Trophy className="h-20 w-20 text-yellow-500 drop-shadow-lg animate-bounce" />
+            <div className="animate-in fade-in space-y-5 duration-700">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10">
+                <Crown className="h-7 w-7 text-primary" />
               </div>
-              <h1 className="text-6xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-yellow-500 to-orange-500 drop-shadow-lg">
-                🎉 {winningTeam.name} WINS! 🎉
+              <p className="eyebrow text-primary">Champion</p>
+              <h1 className="break-words text-5xl font-semibold tracking-tight sm:text-6xl">
+                {winningTeam.name}
               </h1>
-              <p className="text-2xl text-gray-700 font-semibold">
-                Total Score: {winningTeam.total_score} points
-              </p>
-              <div className="flex items-center justify-center space-x-2">
-                <Crown className="h-6 w-6 text-yellow-500" />
-                <p className="text-lg text-gray-600">
-                  Captain: {winningTeam.captain}
+              <div className="flex flex-col items-center gap-1">
+                <p className="font-mono text-4xl font-semibold tabular text-primary">
+                  {winningTeam.total_score}
                 </p>
+                <p className="eyebrow">Total points</p>
               </div>
+              <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
+                <Crown className="h-4 w-4" />
+                Captain: {winningTeam.captain}
+              </p>
             </div>
           )}
         </div>
@@ -386,106 +408,110 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
           <>
             {/* MVP Section */}
             {mvpResult && (
-              <Card className="border-purple-200 bg-purple-50">
-                <CardHeader>
-                  <CardTitle className="text-2xl font-bold text-center flex items-center justify-center">
-                    <Star className="h-8 w-8 mr-3 text-purple-500" />
-                    Most Valuable Player (MVP)
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-center space-y-4">
-                    <div className="text-center space-y-2">
-                      <h3 className="text-2xl font-bold text-purple-800">{mvpResult.participant_name}</h3>
-                      <p className="text-lg text-purple-600">{mvpResult.team_name}</p>
-                      <p className="text-sm text-gray-600">
-                        Average Rank: {mvpResult.average_rank.toFixed(2)}
+              <Card className="border-primary/30 shadow-none">
+                <CardHeader className="p-5 pb-3">
+                  <p className="eyebrow flex items-center gap-1.5">
+                    <Star className="h-3.5 w-3.5 text-primary" />
+                    Most valuable player
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <CardTitle className="text-2xl font-semibold tracking-tight">
+                        {mvpResult.participant_name}
+                      </CardTitle>
+                      <p className="mt-1 text-sm text-muted-foreground">{mvpResult.team_name}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-mono text-2xl font-semibold tabular text-primary">
+                        {mvpResult.average_rank.toFixed(2)}
                       </p>
+                      <p className="eyebrow">Avg rank</p>
                     </div>
-                    
-                    <div className="bg-white rounded-lg p-4 border border-purple-200">
-                      <h4 className="font-semibold mb-3 text-purple-800">Individual Activity Performance</h4>
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {mvpResult.activity_ranks.map((activity, index) => (
-                          <div key={index} className="flex items-center justify-between p-3 bg-purple-50 rounded-lg">
-                            <div className="flex-1">
-                              <p className="font-medium text-sm">{activity.activity_name}</p>
-                              <p className="text-xs text-gray-600">Score: {activity.score}</p>
-                            </div>
-                            <Badge 
-                              variant="outline" 
-                              className={`ml-2 ${
-                                activity.rank === 1 ? 'bg-yellow-100 text-yellow-800 border-yellow-300' :
-                                activity.rank === 2 ? 'bg-gray-100 text-gray-800 border-gray-300' :
-                                activity.rank === 3 ? 'bg-orange-100 text-orange-800 border-orange-300' :
-                                'bg-blue-100 text-blue-800 border-blue-300'
-                              }`}
-                            >
-                              #{activity.rank}
-                              {activity.rank === 1 && ' 🥇'}
-                              {activity.rank === 2 && ' 🥈'}
-                              {activity.rank === 3 && ' 🥉'}
-                            </Badge>
-                          </div>
-                        ))}
+                  </div>
+                </CardHeader>
+                <CardContent className="p-5 pt-0">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {mvpResult.activity_ranks.map((activity, index) => (
+                      <div
+                        key={index}
+                        className="flex items-center justify-between rounded-lg bg-surface-2 px-3 py-2.5"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">{activity.activity_name}</p>
+                          <p className="font-mono text-xs tabular text-muted-foreground">
+                            Score {activity.score}
+                          </p>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className={`ml-2 font-mono tabular ${rankBadgeClass(activity.rank)}`}
+                        >
+                          #{activity.rank}
+                        </Badge>
                       </div>
-                    </div>
+                    ))}
                   </div>
                 </CardContent>
               </Card>
             )}
 
             {/* Team Standings */}
-            <Card className="border-yellow-200 bg-yellow-50">
-              <CardHeader>
-                <CardTitle className="text-2xl font-bold text-center flex items-center justify-center">
-                  <Medal className="h-8 w-8 mr-3 text-yellow-500" />
-                  Final Standings
-                </CardTitle>
+            <Card className="shadow-none">
+              <CardHeader className="p-5 pb-3">
+                <p className="eyebrow">Leaderboard</p>
+                <CardTitle className="mt-1 text-xl font-semibold tracking-tight">Final standings</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="grid md:grid-cols-2 gap-6">
+              <CardContent className="p-5 pt-0">
+                <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
                   {teams.map((team, index) => (
-                    <div 
-                      key={team.id} 
-                      className={`p-6 rounded-lg border-2 ${
-                        index === 0 
-                          ? 'border-yellow-400 bg-yellow-100 shadow-lg' 
-                          : 'border-gray-200 bg-white'
+                    <div
+                      key={team.id}
+                      className={`flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start ${
+                        index === 0 ? 'bg-primary/5' : 'bg-card'
                       }`}
                     >
-                      <div className="flex items-center justify-between mb-4">
-                        <div className="flex items-center">
-                          {index === 0 ? (
-                            <Trophy className="h-8 w-8 text-yellow-500 mr-3" />
-                          ) : (
-                            <Medal className="h-8 w-8 text-gray-400 mr-3" />
-                          )}
+                      <div className="flex min-w-0 flex-1 items-start gap-4">
+                        <span
+                          className={`w-6 pt-0.5 font-mono text-lg font-semibold tabular ${
+                            index === 0 ? 'text-primary' : 'text-muted-foreground'
+                          }`}
+                        >
+                          {index + 1}
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-2">
                           <div>
-                            <h3 className="text-xl font-bold">{team.name}</h3>
-                            <p className="text-sm text-gray-600">Captain: {team.captain}</p>
+                            <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+                              {index === 0 ? (
+                                <Trophy className="h-4 w-4 text-primary" />
+                              ) : (
+                                <Medal className="h-4 w-4 text-muted-foreground" />
+                              )}
+                              <span className="truncate">{team.name}</span>
+                            </h3>
+                            <p className="text-xs text-muted-foreground">Captain: {team.captain}</p>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {team.participants.map(participant => (
+                              <Badge
+                                key={participant.id}
+                                variant={participant.name === team.captain ? "default" : "secondary"}
+                              >
+                                {participant.name === team.captain && <Crown className="mr-1 h-3 w-3" />}
+                                {participant.name}
+                              </Badge>
+                            ))}
                           </div>
                         </div>
-                        <div className="text-right">
-                          <p className="text-3xl font-bold text-blue-600">{team.total_score}</p>
-                          <p className="text-sm text-gray-500">points</p>
-                        </div>
                       </div>
-                      
-                      <div className="space-y-2">
-                        <p className="font-medium text-gray-700">Team Members:</p>
-                        <div className="flex flex-wrap gap-2">
-                          {team.participants.map(participant => (
-                            <Badge 
-                              key={participant.id} 
-                              variant={participant.name === team.captain ? "default" : "secondary"}
-                              className={participant.name === team.captain ? "bg-yellow-500" : ""}
-                            >
-                              {participant.name === team.captain && <Crown className="h-3 w-3 mr-1" />}
-                              {participant.name}
-                            </Badge>
-                          ))}
-                        </div>
+                      <div className="pl-10 text-left sm:pl-0 sm:text-right">
+                        <p
+                          className={`text-3xl font-semibold tracking-tight tabular ${
+                            index === 0 ? 'text-primary' : 'text-foreground'
+                          }`}
+                        >
+                          {team.total_score}
+                        </p>
+                        <p className="eyebrow">points</p>
                       </div>
                     </div>
                   ))}
@@ -494,25 +520,26 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
             </Card>
 
             {/* Activity Winners */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-2xl font-bold text-center flex items-center justify-center">
-                  <Star className="h-8 w-8 mr-3 text-blue-500" />
-                  Activity Winners
-                </CardTitle>
+            <Card className="shadow-none">
+              <CardHeader className="p-5 pb-3">
+                <p className="eyebrow">By event</p>
+                <CardTitle className="mt-1 text-xl font-semibold tracking-tight">Activity winners</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <CardContent className="p-5 pt-0">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {activityWinners.map(({ activity, winnerTeam }) => (
-                    <div key={activity.id} className="p-4 border rounded-lg bg-white">
-                      <h4 className="font-bold text-lg mb-2">{activity.name}</h4>
+                    <div
+                      key={activity.id}
+                      className="rounded-lg border border-border bg-surface-2 px-3 py-2.5"
+                    >
+                      <p className="truncate text-xs text-muted-foreground">{activity.name}</p>
                       {winnerTeam ? (
-                        <div className="flex items-center">
-                          <Trophy className="h-5 w-5 text-yellow-500 mr-2" />
-                          <span className="font-medium text-green-600">{winnerTeam.name}</span>
-                        </div>
+                        <p className="mt-1 flex items-center gap-1.5 text-sm font-medium">
+                          <Trophy className="h-3.5 w-3.5 shrink-0 text-primary" />
+                          <span className="truncate">{winnerTeam.name}</span>
+                        </p>
                       ) : (
-                        <span className="text-gray-500">No winner recorded</span>
+                        <p className="mt-1 text-sm text-muted-foreground">No winner recorded</p>
                       )}
                     </div>
                   ))}
@@ -522,61 +549,50 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
 
             {/* Individual Podiums */}
             {Object.keys(individualResults).length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-2xl font-bold text-center flex items-center justify-center">
-                    <Medal className="h-8 w-8 mr-3 text-purple-500" />
-                    Individual Champions
-                  </CardTitle>
+              <Card className="shadow-none">
+                <CardHeader className="p-5 pb-3">
+                  <p className="eyebrow">Individual</p>
+                  <CardTitle className="mt-1 text-xl font-semibold tracking-tight">Individual champions</CardTitle>
                 </CardHeader>
-                <CardContent>
-                  <div className="space-y-8">
+                <CardContent className="p-5 pt-0">
+                  <div className="divide-y divide-border">
                     {Object.entries(individualResults).map(([activityId, results]) => {
                       const activity = activities.find(a => a.id === activityId);
                       if (!activity || results.length === 0) return null;
 
                       return (
-                        <div key={activityId} className="space-y-4">
-                          <h3 className="text-xl font-bold text-center">{activity.name} Podium</h3>
-                          <div className="flex justify-center items-end space-x-2 flex-wrap">
+                        <div key={activityId} className="space-y-4 py-6 first:pt-2 last:pb-0">
+                          <h3 className="text-center text-base font-semibold tracking-tight">{activity.name}</h3>
+                          <div className="flex flex-wrap items-end justify-center gap-2">
                             {/* Group participants by rank for proper tie display */}
                             {[1, 2, 3].map(rank => {
                               const playersAtRank = results.filter(r => r.rank === rank);
                               if (playersAtRank.length === 0) return null;
+                              const style = podiumStyles[rank];
 
                               return playersAtRank.map((result) => (
-                                <div key={result.participant_id} className="text-center w-28 mb-2">
-                                  <div className={`w-28 rounded-t-lg flex items-end justify-center pb-2 ${
-                                    rank === 1 ? 'bg-yellow-400 h-28' :
-                                    rank === 2 ? 'bg-gray-300 h-20' :
-                                    'bg-orange-400 h-16'
-                                  }`}>
-                                    <span className={`${
-                                      rank === 1 ? 'text-3xl' :
-                                      rank === 2 ? 'text-2xl' :
-                                      'text-xl'
-                                    }`}>
-                                      {rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉'}
-                                    </span>
-                                  </div>
-                                  <div className={`p-3 rounded-b-lg w-28 ${
-                                    rank === 1 ? 'bg-yellow-100' :
-                                    rank === 2 ? 'bg-gray-100' :
-                                    'bg-orange-100'
-                                  }`}>
-                                    <p className="font-bold text-sm truncate" title={result.participant_name}>
+                                <div key={result.participant_id} className="mb-2 w-28 text-center">
+                                  <div className="mb-2 space-y-0.5 px-1">
+                                    <p className="truncate text-sm font-semibold" title={result.participant_name}>
                                       {result.participant_name}
                                     </p>
-                                    <p className="text-xs text-gray-600 truncate" title={result.team_name}>
+                                    <p className="truncate text-xs text-muted-foreground" title={result.team_name}>
                                       {result.team_name}
                                     </p>
-                                    <p className={`text-lg font-bold ${
-                                      rank === 1 ? 'text-yellow-700' :
-                                      rank === 2 ? 'text-gray-700' :
-                                      'text-orange-700'
-                                    }`}>
-                                      {result.score}
+                                    <p className={`font-mono text-sm font-semibold tabular ${style.text}`}>
+                                      {result.label}
                                     </p>
+                                  </div>
+                                  <div
+                                    className={`flex w-28 items-start justify-center rounded-t-lg border border-b-0 pt-2 ${style.block} ${style.height}`}
+                                  >
+                                    <span
+                                      className={`font-mono font-semibold tabular ${style.text} ${
+                                        rank === 1 ? 'text-3xl' : rank === 2 ? 'text-2xl' : 'text-xl'
+                                      }`}
+                                    >
+                                      {rank}
+                                    </span>
                                   </div>
                                 </div>
                               ));
@@ -585,14 +601,24 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
 
                           {/* Additional participants */}
                           {results.filter(r => r.rank > 3).length > 0 && (
-                            <div className="mt-4">
-                              <h4 className="font-semibold mb-2 text-center">All Participants</h4>
-                              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                            <div className="space-y-2">
+                              <p className="eyebrow">All participants</p>
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 {results.filter(r => r.rank > 3).map(result => (
-                                  <div key={result.participant_id} className="text-center p-2 bg-gray-50 rounded">
-                                    <p className="font-medium text-sm">{result.rank}. {result.participant_name}</p>
-                                    <p className="text-xs text-gray-600">{result.team_name}</p>
-                                    <p className="text-sm font-bold">{result.score}</p>
+                                  <div
+                                    key={result.participant_id}
+                                    className="flex items-center justify-between gap-3 rounded-lg bg-surface-2 px-3 py-2.5"
+                                  >
+                                    <div className="flex min-w-0 items-center gap-3">
+                                      <span className="w-5 font-mono text-xs tabular text-muted-foreground">
+                                        {result.rank}
+                                      </span>
+                                      <div className="min-w-0">
+                                        <p className="truncate text-sm font-medium">{result.participant_name}</p>
+                                        <p className="truncate text-xs text-muted-foreground">{result.team_name}</p>
+                                      </div>
+                                    </div>
+                                    <span className="font-mono text-sm font-semibold tabular">{result.label}</span>
                                   </div>
                                 ))}
                               </div>
@@ -612,4 +638,4 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
   );
 };
 
-export default CompetitionResults; 
+export default CompetitionResults;

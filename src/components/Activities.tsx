@@ -6,16 +6,18 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Plus, Trophy, Users, Edit, Trash2, AlertTriangle } from "lucide-react";
+import { Plus, Trophy, Users, User, Edit, Trash2, AlertTriangle, Check, Crown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import ScoreEntry from './ScoreEntry';
+import { ActivityFormat, formatLabel } from '@/lib/activityFormat';
 
 interface Activity {
   id: string;
   name: string;
   type: string;
   unit?: string;
+  format?: string;
   completed: boolean;
   winner?: string;
 }
@@ -24,6 +26,7 @@ interface PresetActivity {
   name: string;
   type: string;
   unit: string;
+  format?: ActivityFormat;
 }
 
 const Activities = ({ competitionCode, competitionId }: { competitionCode: string, competitionId: string }) => {
@@ -31,7 +34,8 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
   const [newActivity, setNewActivity] = useState({
     name: '',
     type: 'team' as string,
-    unit: ''
+    unit: '',
+    format: 'score' as ActivityFormat
   });
   const [isAddingActivity, setIsAddingActivity] = useState(false);
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(null);
@@ -116,7 +120,8 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
             competition_id: competitionId,
             name: newActivity.name,
             type: newActivity.type,
-            unit: newActivity.unit || null
+            unit: newActivity.type === 'individual' && newActivity.format === 'score' ? newActivity.unit || null : null,
+            format: newActivity.type === 'individual' ? newActivity.format : 'score'
           }
         ])
         .select()
@@ -125,7 +130,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
       if (error) throw error;
 
       setActivities([...activities, data]);
-      setNewActivity({ name: '', type: 'team', unit: '' });
+      setNewActivity({ name: '', type: 'team', unit: '', format: 'score' });
       setIsAddingActivity(false);
 
       toast({
@@ -142,16 +147,19 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
     }
   };
 
-  const presetActivities = [
+  const presetActivities: PresetActivity[] = [
+    { name: 'Ping Pong', type: 'team', unit: '' },
     { name: 'Push-ups', type: 'individual', unit: 'count' },
     { name: 'Plank', type: 'individual', unit: 'seconds' },
-    { name: 'Wall-sit', type: 'individual', unit: 'seconds' },
     { name: 'Grip Test', type: 'individual', unit: 'number' },
+    { name: 'Arm Wrestle', type: 'individual', unit: '', format: 'matches' },
+    { name: 'Kahoot Trivia', type: 'individual', unit: 'points' },
+    { name: 'Wikipedia Race', type: 'team', unit: '' },
+    { name: 'Tapple', type: 'individual', unit: '', format: 'placement' },
+    { name: 'Blind Soda Taste Test', type: 'individual', unit: 'correct' },
+    { name: 'Pool', type: 'team', unit: '' },
     { name: 'Beer Pong', type: 'team', unit: '' },
     { name: 'Flip Cup', type: 'team', unit: '' },
-    { name: 'Flag Football', type: 'team', unit: '' },
-    { name: 'Wiki Race', type: 'team', unit: '' },
-    { name: 'Mario Kart', type: 'team', unit: '' },
   ];
 
   const addPresetActivity = async (preset: PresetActivity) => {
@@ -163,7 +171,8 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
             competition_id: competitionId,
             name: preset.name,
             type: preset.type,
-            unit: preset.unit || null
+            unit: preset.unit || null,
+            format: preset.format || 'score'
           }
         ])
         .select()
@@ -233,16 +242,19 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
   };
 
   if (loading) {
-    return <div className="flex items-center justify-center p-8">Loading activities...</div>;
+    return <div className="flex items-center justify-center p-8 text-sm text-muted-foreground">Loading activities...</div>;
   }
+
+  const availablePresets = presetActivities.filter(preset => !activities.some(activity => activity.name === preset.name));
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold">Activities</h2>
-          <p className="text-gray-600">Manage your competition activities</p>
+          <p className="eyebrow">Competition</p>
+          <h2 className="mt-1 text-xl font-semibold tracking-tight">Activities</h2>
+          <p className="text-sm text-muted-foreground">Manage your competition activities</p>
         </div>
         <Dialog open={isAddingActivity} onOpenChange={setIsAddingActivity}>
           <DialogTrigger asChild>
@@ -259,7 +271,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
-              <div>
+              <div className="space-y-1.5">
                 <Label htmlFor="activity-name">Activity Name</Label>
                 <Input
                   id="activity-name"
@@ -268,7 +280,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                   placeholder="e.g., Arm Wrestling"
                 />
               </div>
-              <div>
+              <div className="space-y-1.5">
                 <Label htmlFor="activity-type">Activity Type</Label>
                 <Select 
                   value={newActivity.type} 
@@ -286,7 +298,27 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                 </Select>
               </div>
               {newActivity.type === 'individual' && (
-                <div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="activity-format">Scoring Format</Label>
+                  <Select
+                    value={newActivity.format}
+                    onValueChange={(value: string) =>
+                      setNewActivity({ ...newActivity, format: value as ActivityFormat })
+                    }
+                  >
+                    <SelectTrigger id="activity-format">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="score">Score (higher is better)</SelectItem>
+                      <SelectItem value="placement">Placement (1st, 2nd, 3rd...)</SelectItem>
+                      <SelectItem value="matches">Head-to-head matches</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {newActivity.type === 'individual' && newActivity.format === 'score' && (
+                <div className="space-y-1.5">
                   <Label htmlFor="activity-unit">Unit of Measurement</Label>
                   <Input
                     id="activity-unit"
@@ -308,100 +340,108 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
       </div>
 
       {/* Quick Add Presets */}
-      <Card className="shadow-sm">
-        <CardHeader>
-          <CardTitle>Quick Add Popular Activities</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-            {presetActivities
-              .filter(preset => !activities.some(activity => activity.name === preset.name))
-              .map((preset, index) => (
-                <Button
+      {availablePresets.length > 0 && (
+        <Card className="shadow-none">
+          <CardHeader className="p-5 pb-3">
+            <p className="eyebrow">Quick add</p>
+            <CardTitle className="text-base font-semibold tracking-tight">Popular activities</CardTitle>
+          </CardHeader>
+          <CardContent className="p-5 pt-0">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              {availablePresets.map((preset, index) => (
+                <button
                   key={index}
-                  variant="outline"
-                  size="sm"
+                  type="button"
                   onClick={() => addPresetActivity(preset)}
-                  className="justify-start"
+                  className="group flex items-center gap-2.5 rounded-lg border border-border bg-surface-2 px-3 py-2.5 text-left text-sm font-medium transition-colors hover:bg-accent hover:border-muted-foreground/30 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {preset.type === 'team' ? (
-                    <Users className="h-3 w-3 mr-1 text-blue-600" />
+                    <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
                   ) : (
-                    <Trophy className="h-3 w-3 mr-1 text-amber-500" />
+                    <User className="h-4 w-4 shrink-0 text-muted-foreground" />
                   )}
-                  {preset.name}
-                </Button>
+                  <span className="truncate">{preset.name}</span>
+                  <Plus className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                </button>
               ))}
-          </div>
-        </CardContent>
-      </Card>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Activities List */}
-      <div className="grid gap-4">
+      <div className="space-y-3">
         {activities.length === 0 ? (
-          <Card className="shadow-sm">
-            <CardContent className="pt-6">
-              <div className="text-center text-gray-500">
-                <Trophy className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                <p>No activities added yet</p>
-                <p className="text-sm">Add some activities to get started!</p>
-              </div>
-            </CardContent>
-          </Card>
+          <div className="surface flex flex-col items-center justify-center px-6 py-12 text-center">
+            <Trophy className="mb-3 h-6 w-6 text-muted-foreground" />
+            <p className="text-sm font-medium">No activities added yet</p>
+            <p className="text-sm text-muted-foreground">Add some activities to get started!</p>
+          </div>
         ) : (
           activities.map(activity => (
-            <Card key={activity.id} className={`shadow-sm ${activity.completed ? 'bg-green-50' : ''}`}>
-              <CardContent className="pt-6">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    {activity.type === 'team' ? (
-                      <Users className="h-5 w-5 text-blue-500" />
-                    ) : (
-                      <Trophy className="h-5 w-5 text-amber-500" />
-                    )}
-                    <div>
-                      <h3 className="font-semibold">{activity.name}</h3>
-                      <div className="flex items-center space-x-2">
-                        <Badge variant={activity.type === 'team' ? 'default' : 'secondary'}>
-                          {activity.type === 'team' ? 'Team Competition' : 'Individual Scores'}
-                        </Badge>
-                        {activity.unit && (
-                          <Badge variant="outline">Unit: {activity.unit}</Badge>
-                        )}
-                        {activity.completed && (
-                          <Badge variant="default" className="bg-green-500">
-                            Completed
-                          </Badge>
-                        )}
-                        {activity.completed && activity.winner && (
-                          <Badge variant="outline" className="bg-yellow-100 text-yellow-800">
-                            🏆 {activity.winner}
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex space-x-2">
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      onClick={() => setSelectedActivity(activity)}
-                    >
-                      <Edit className="h-3 w-3 mr-1" />
-                      {activity.completed ? 'Edit Scores' : 'Enter Scores'}
-                    </Button>
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      onClick={() => setDeletingActivity(activity)}
-                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </Button>
-                  </div>
+            <div
+              key={activity.id}
+              className="surface flex flex-col gap-3 p-4 transition-colors hover:border-muted-foreground/30 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex min-w-0 items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
+                  {activity.type === 'team' ? (
+                    <Users className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <User className="h-4 w-4 text-muted-foreground" />
+                  )}
                 </div>
-              </CardContent>
-            </Card>
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold tracking-tight">{activity.name}</h3>
+                    {activity.completed && (
+                      <Badge variant="outline" className="border-success/25 bg-success/10 text-success">
+                        <Check className="h-3 w-3 mr-1" />
+                        Done
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="secondary">
+                      {activity.type === 'team' ? 'Team' : 'Individual'}
+                    </Badge>
+                    {activity.type === 'individual' && activity.format && activity.format !== 'score' && (
+                      <Badge variant="outline">{formatLabel(activity.format)}</Badge>
+                    )}
+                    {activity.unit && (
+                      <Badge variant="outline">Unit: {activity.unit}</Badge>
+                    )}
+                  </div>
+                  {activity.completed && activity.winner && (
+                    <p className="flex items-center gap-1.5 text-sm">
+                      <Crown className="h-4 w-4 text-primary" />
+                      <span className="text-muted-foreground">Winner</span>
+                      <span className="font-medium text-primary">{activity.winner}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex shrink-0 gap-2 sm:ml-4">
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => setSelectedActivity(activity)}
+                  className="flex-1 sm:flex-none"
+                >
+                  <Edit className="h-3.5 w-3.5 mr-1.5" />
+                  {activity.completed ? 'Edit Scores' : 'Enter Scores'}
+                </Button>
+                <Button 
+                  variant="ghost" 
+                  size="sm"
+                  onClick={() => setDeletingActivity(activity)}
+                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  aria-label={`Delete ${activity.name}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
           ))
         )}
       </div>
@@ -422,7 +462,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center">
-              <AlertTriangle className="h-5 w-5 text-red-500 mr-2" />
+              <AlertTriangle className="h-4 w-4 text-destructive mr-2" />
               Delete Activity?
             </DialogTitle>
             <DialogDescription>
@@ -432,10 +472,10 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                 <li>Subtract earned points from team totals</li>
                 <li>Permanently delete the activity</li>
               </ul>
-              <span className="font-medium text-red-600 mt-2 block">This action cannot be undone.</span>
+              <span className="font-medium text-destructive mt-2 block">This action cannot be undone.</span>
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="flex space-x-2">
+          <DialogFooter className="gap-2">
             <Button 
               variant="outline" 
               onClick={() => setDeletingActivity(null)}
