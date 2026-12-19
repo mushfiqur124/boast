@@ -40,9 +40,9 @@ export function computeHighlights(result: DawgResult): Highlight[] {
   for (const c of cats) {
     for (const x of c.ranking) {
       const t = totals.get(x.person.id) ?? { person: x.person, votes: 0, neg: 0, awards: 0, posWins: 0, negWins: 0 };
-      t.votes += x.votes;
+      t.votes += x.firsts + x.runners;
       t.awards += 1;
-      if (c.kind === 'negative') t.neg += x.votes;
+      if (c.kind === 'negative') t.neg += x.firsts + x.runners;
       totals.set(x.person.id, t);
     }
     for (const w of c.winners) {

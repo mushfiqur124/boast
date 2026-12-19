@@ -85,6 +85,8 @@ export interface DawgSettings {
   photos?: Record<string, string>;
   /** Show title, e.g. "Dawg of the Year 2026". */
   title?: string;
+  /** What a first-place pick and a runner-up pick are worth when ranking an award. */
+  picks?: { first: number; runner: number };
   /** Where the host's reveal song starts, in seconds. */
   musicStart?: number;
   /** Highlight slides before the top three (default true). */
@@ -100,6 +102,13 @@ export const defaultAwards = (): Award[] =>
   DEFAULT_AWARDS.map(([name, kind, isNew, lastYear]) => ({ id: slug(name), name, kind, isNew, lastYear }));
 
 export const awardsOf = (settings: DawgSettings): Award[] => settings.awards ?? defaultAwards();
+
+export const DEFAULT_PICKS = { first: 2, runner: 1 };
+export function picksOf(settings: DawgSettings) {
+  const p = settings.picks;
+  const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+  return { first: ok(p?.first) ? p!.first : DEFAULT_PICKS.first, runner: ok(p?.runner) ? p!.runner : DEFAULT_PICKS.runner };
+}
 
 export function pointsOf(settings: DawgSettings): PointsConfig {
   const p = settings.points ?? {};
@@ -327,7 +336,10 @@ export function cleanTitle(header: string): string {
 
 export interface RankedVote {
   person: DawgPerson;
+  /** Weighted vote score: first-place picks x first weight + runner-up picks x runner weight. */
   votes: number;
+  firsts: number;
+  runners: number;
   /** Competition rank: ties share it, the next rank skips (1, 1, 3). */
   rank: number;
   points: number;
@@ -391,55 +403,147 @@ function rankBy<T>(items: T[], score: (t: T) => number[]): Array<T & { rank: num
   });
 }
 
-/** Match sheet columns to awards by name. Returns award id -> column index. */
-export function matchColumns(headers: string[], kinds: ColumnKind[], awards: Award[]): Map<string, number> {
-  const out = new Map<string, number>();
-  const taken = new Set<number>();
+// ---------------------------------------------------------------------------
+// Reading the sheet into per-award picks
+// ---------------------------------------------------------------------------
+
+type Role = 'first' | 'runner';
+
+/** "most rizz-ful dawg [First Place]" -> { base: "most rizz-ful dawg", role: "first" }. */
+export function splitRole(header: string): { base: string; role: Role | null } {
+  const m = /^(.*?)\s*(?:\[|\(|-|–|:)?\s*(first(?:\s*(?:place|pick|choice))?|1st(?:\s*place)?|winner|runner[-\s]?up|2nd(?:\s*place)?|second(?:\s*(?:place|pick|choice))?)\s*[\])]?\s*$/i.exec(header.trim());
+  if (!m || !m[1].trim()) return { base: header.trim(), role: null };
+  return { base: m[1].trim(), role: /^(first|1st|winner)/i.test(m[2]) ? 'first' : 'runner' };
+}
+
+/** One award's raw picks as written in the sheet. */
+interface Entry {
+  name: string;
+  first: string[];
+  runner: string[];
+  kind?: AwardKind;
+  isNew?: boolean;
+  lastYear?: string;
+}
+
+/** Sheets laid out one row per award (Award, Category, New, Last Year Winner, Voter 1 - First Place, ...). */
+export function isAwardRows(r: Responses): boolean {
+  return /award|question/i.test(r.headers[0] ?? '') && r.headers.some(h => splitRole(h).role !== null && /voter|vote|ballot|#/i.test(h));
+}
+
+function entriesFromAwardRows(r: Responses): { entries: Entry[]; voters: number } {
+  const h = r.headers.map(x => x.trim().toLowerCase());
+  const iKind = h.findIndex(x => /categor|type|kind/.test(x));
+  const iNew = h.findIndex(x => /^new/.test(x));
+  const iLast = h.findIndex(x => /last/.test(x));
+  // Pick columns only: never the award's own details (a "Last Year Winner" column isn't a vote).
+  const details = new Set([0, iKind, iNew, iLast]);
+  const roles = r.headers.map((x, i) => (details.has(i) ? null : splitRole(x).role));
+  const voterOf = r.headers.map(x => normaliseName(splitRole(x).base));
+  const voters = new Set<string>();
+  const entries = r.rows
+    .filter(row => (row[0] ?? '').trim())
+    .map(row => {
+      const e: Entry = { name: row[0].trim(), first: [], runner: [] };
+      row.forEach((cell, i) => {
+        const role = roles[i];
+        if (!role || !cell.trim()) return;
+        voters.add(voterOf[i]);
+        e[role].push(...splitVotes(cell));
+      });
+      if (iKind > 0 && row[iKind]?.trim()) {
+        const k = row[iKind].toLowerCase();
+        e.kind = /neg/.test(k) ? 'negative' : /pred/.test(k) ? 'prediction' : 'positive';
+      }
+      if (iNew > 0 && row[iNew]?.trim()) e.isNew = /^y/i.test(row[iNew].trim());
+      if (iLast > 0) {
+        const l = (row[iLast] ?? '').trim();
+        e.lastYear = /^(n\/?a|none|-|—)$/i.test(l) ? '' : l;
+      }
+      return e;
+    });
+  return { entries, voters: voters.size };
+}
+
+function entriesFromForm(r: Responses, kinds: ColumnKind[]): Entry[] {
+  // Questions, grouped so a grid's "[First Place]" and "[Runner Up]" rows become one award.
+  const groups = new Map<string, Entry & { cols: Array<[number, Role]> }>();
+  r.headers.forEach((h, i) => {
+    if (kinds[i] !== 'vote') return;
+    const { base, role } = splitRole(h);
+    const key = normaliseName(base) || `col${i}`;
+    const g = groups.get(key) ?? { name: role ? base : h, first: [], runner: [], cols: [] };
+    g.cols.push([i, role ?? 'first']);
+    groups.set(key, g);
+  });
+  return [...groups.values()].map(g => {
+    for (const row of r.rows) for (const [i, role] of g.cols) g[role].push(...splitVotes(row[i] ?? ''));
+    return { name: g.name, first: g.first, runner: g.runner };
+  });
+}
+
+/** Match entries to awards by name: exact first, then one name containing the other (longest wins). */
+function matchEntries(entries: Entry[], awards: Award[]): Map<number, string> {
+  const out = new Map<number, string>();
+  const used = new Set<string>();
   const norm = awards.map(a => ({ a, n: normaliseName(a.name) }));
-  const cols = headers.map((h, i) => ({ i, n: normaliseName(h) })).filter(c => kinds[c.i] === 'vote');
-  // Exact names first, then a column whose question contains the award name (longest wins).
-  for (const c of cols) {
-    const hit = norm.find(x => x.n === c.n && !out.has(x.a.id));
+  const en = entries.map(e => normaliseName(e.name));
+  en.forEach((n, i) => {
+    const hit = norm.find(x => x.n === n && !used.has(x.a.id));
     if (hit) {
-      out.set(hit.a.id, c.i);
-      taken.add(c.i);
+      out.set(i, hit.a.id);
+      used.add(hit.a.id);
     }
-  }
-  for (const c of cols) {
-    if (taken.has(c.i)) continue;
-    const hits = norm.filter(x => !out.has(x.a.id) && x.n.length >= 5 && (c.n.includes(x.n) || (c.n.length >= 8 && x.n.includes(c.n))));
+  });
+  en.forEach((n, i) => {
+    if (out.has(i)) return;
+    const hits = norm.filter(x => !used.has(x.a.id) && x.n.length >= 5 && (n.includes(x.n) || (n.length >= 8 && x.n.includes(n))));
     hits.sort((p, q) => q.n.length - p.n.length);
     if (hits[0]) {
-      out.set(hits[0].a.id, c.i);
-      taken.add(c.i);
+      out.set(i, hits[0].a.id);
+      used.add(hits[0].a.id);
     }
-  }
+  });
   return out;
 }
 
 export function computeResult(r: Responses | null, people: DawgPerson[], settings: DawgSettings): DawgResult {
-  const awards = awardsOf(settings);
+  const baseAwards = awardsOf(settings);
   const points = pointsOf(settings);
+  const picks = picksOf(settings);
   const resolve = makeResolver(people, settings.aliases);
   const byId = new Map(people.map(p => [p.id, p]));
   const unresolved = new Map<string, UnresolvedName>();
-  const hasSheet = !!r && r.headers.length > 0;
-  const kinds = hasSheet ? classifyColumns(r!, resolve) : [];
-  const matched = hasSheet ? matchColumns(r!.headers, kinds, awards) : new Map<string, number>();
-  const usedCols = new Set(matched.values());
+  const hasSheet = !!r && r.headers.length > 0 && r.rows.length > 0;
 
-  // Unmatched vote columns become awards of their own.
-  const extra: Award[] = [];
+  let entries: Entry[] = [];
+  let voters = 0;
   const skipped: string[] = [];
-  if (hasSheet) {
-    r!.headers.forEach((h, i) => {
-      if (kinds[i] === 'text') skipped.push(h);
-      if (kinds[i] !== 'vote' || usedCols.has(i)) return;
-      const id = `col:${slug(h) || i}`;
-      extra.push({ id, name: cleanTitle(h), kind: 'positive', isNew: false, lastYear: '' });
-      matched.set(id, i);
-    });
+  if (hasSheet && isAwardRows(r!)) {
+    ({ entries, voters } = entriesFromAwardRows(r!));
+  } else if (hasSheet) {
+    const kinds = classifyColumns(r!, resolve);
+    r!.headers.forEach((h, i) => kinds[i] === 'text' && skipped.push(h));
+    entries = entriesFromForm(r!, kinds);
+    voters = r!.rows.length;
   }
+
+  // Awards: the list, with the sheet's own details winning; sheet awards not on the list are added.
+  const matched = matchEntries(entries, baseAwards);
+  const entryOf = new Map<string, Entry>();
+  const awards: Award[] = baseAwards.map(a => ({ ...a }));
+  entries.forEach((e, i) => {
+    let id = matched.get(i);
+    if (!id) {
+      id = `sheet:${slug(e.name) || i}`;
+      awards.push({ id, name: cleanTitle(e.name), kind: 'positive', isNew: false, lastYear: '' });
+    }
+    const a = awards.find(x => x.id === id)!;
+    if (e.kind) a.kind = e.kind;
+    if (e.isNew !== undefined) a.isNew = e.isNew;
+    if (e.lastYear !== undefined) a.lastYear = e.lastYear;
+    entryOf.set(id, e);
+  });
 
   const lastYearOf = (label: string) => ({
     label,
@@ -453,44 +557,46 @@ export function computeResult(r: Responses | null, people: DawgPerson[], setting
       }),
   });
 
-  const all: CategoryResult[] = [...awards, ...extra].map(a => {
+  const all: CategoryResult[] = awards.map(a => {
     const cs = settings.categories?.[a.id];
     const kind = cs?.kind ?? a.kind;
-    const col = matched.get(a.id);
-    const counts = new Map<string, number>();
+    const e = entryOf.get(a.id);
+    const tally = new Map<string, { firsts: number; runners: number }>();
     let total = 0;
-    if (hasSheet && col !== undefined) {
-      for (const row of r!.rows) {
-        // One vote per person per voter, even if a checkbox lists them twice.
-        const seen = new Set<string>();
-        for (const v of splitVotes(row[col] ?? '')) {
-          const id = resolve(v);
-          if (id === IGNORE) continue;
-          if (id === null) {
-            const key = normaliseName(v);
-            const u = unresolved.get(key) ?? { key, label: v, count: 0, categories: [] };
-            u.count++;
-            if (!u.categories.includes(a.name)) u.categories.push(a.name);
-            unresolved.set(key, u);
-            continue;
-          }
-          if (seen.has(id)) continue;
-          seen.add(id);
-          counts.set(id, (counts.get(id) ?? 0) + 1);
-          total++;
+    const count = (raw: string[], role: 'firsts' | 'runners') => {
+      for (const v of raw) {
+        const id = resolve(v);
+        if (id === IGNORE) continue;
+        if (id === null) {
+          const key = normaliseName(v);
+          const u = unresolved.get(key) ?? { key, label: v, count: 0, categories: [] };
+          u.count++;
+          if (!u.categories.includes(a.name)) u.categories.push(a.name);
+          unresolved.set(key, u);
+          continue;
         }
+        const t = tally.get(id) ?? { firsts: 0, runners: 0 };
+        t[role]++;
+        tally.set(id, t);
+        total++;
       }
+    };
+    if (e) {
+      count(e.first, 'firsts');
+      count(e.runner, 'runners');
     }
     const ranking = rankBy(
-      [...counts.entries()].filter(([id]) => byId.has(id)).map(([id, votes]) => ({ person: byId.get(id)!, votes })),
-      x => [x.votes],
+      [...tally.entries()]
+        .filter(([id]) => byId.has(id))
+        .map(([id, t]) => ({ person: byId.get(id)!, firsts: t.firsts, runners: t.runners, votes: t.firsts * picks.first + t.runners * picks.runner })),
+      x => [x.votes, x.firsts],
     ).map(x => ({ ...x, points: points[kind][x.rank - 1] ?? 0 }));
     const winners = ranking.filter(x => x.rank === 1 && x.votes > 0).map(x => x.person);
     const lastYear = lastYearOf(a.lastYear);
     const lastIds = new Set(lastYear.people.map(p => p.id));
     return {
       id: a.id,
-      header: col !== undefined && hasSheet ? r!.headers[col] : null,
+      header: e ? e.name : null,
       title: cs?.title?.trim() || displayName(a.name),
       kind,
       isNew: a.isNew,
@@ -512,19 +618,20 @@ export function computeResult(r: Responses | null, people: DawgPerson[], setting
   };
   all.sort((a, b) => pos(a.id) - pos(b.id));
 
-  const categories = all.filter(c => c.include && c.header !== null);
-  const tally = new Map<string, { points: number; wins: number; votes: number }>();
-  for (const p of people) tally.set(p.id, { points: 0, wins: 0, votes: 0 });
+  // An award is in the show when the sheet has it and somebody voted.
+  const categories = all.filter(c => c.include && c.header !== null && c.totalVotes > 0);
+  const totals = new Map<string, { points: number; wins: number; votes: number }>();
+  for (const p of people) totals.set(p.id, { points: 0, wins: 0, votes: 0 });
   for (const c of categories) {
     for (const x of c.ranking) {
-      const t = tally.get(x.person.id)!;
+      const t = totals.get(x.person.id)!;
       t.points += x.points;
-      if (c.kind === 'positive') t.votes += x.votes;
+      if (c.kind === 'positive') t.votes += x.firsts + x.runners;
     }
-    if (c.kind === 'positive') for (const w of c.winners) tally.get(w.id)!.wins++;
+    if (c.kind === 'positive') for (const w of c.winners) totals.get(w.id)!.wins++;
   }
   const standings = rankBy(
-    people.map(p => ({ person: p, ...tally.get(p.id)! })),
+    people.map(p => ({ person: p, ...totals.get(p.id)! })),
     s => [s.points, s.wins, s.votes],
   ).filter(s => s.points !== 0 || s.votes > 0 || s.wins > 0);
   const champions = standings.length && standings[0].points > 0 ? standings.filter(s => s.rank === 1).map(s => s.person) : [];
@@ -535,7 +642,7 @@ export function computeResult(r: Responses | null, people: DawgPerson[], setting
     skippedColumns: skipped,
     standings,
     champions,
-    voters: hasSheet ? r!.rows.length : 0,
+    voters,
     unresolved: [...unresolved.values()].sort((a, b) => b.count - a.count),
   };
 }

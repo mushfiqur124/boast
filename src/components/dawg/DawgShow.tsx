@@ -102,6 +102,11 @@ const joinNames = (people: DawgPerson[]) =>
   people.length <= 1 ? (people[0]?.name ?? '') : `${people.slice(0, -1).map(p => p.name).join(', ')} and ${people[people.length - 1].name}`;
 
 const votesLabel = (n: number) => `${n} vote${n === 1 ? '' : 's'}`;
+/** "3 firsts, 1 runner-up" when runner-up picks exist, else "3 votes". */
+const pickLabel = (x: { votes: number; firsts: number; runners: number }, ranked: boolean) =>
+  !ranked
+    ? votesLabel(x.firsts)
+    : [x.firsts && `${x.firsts} first${x.firsts === 1 ? '' : 's'}`, x.runners && `${x.runners} runner-up`].filter(Boolean).join(', ');
 const pointsLabel = (n: number) => `${n} point${Math.abs(n) === 1 ? '' : 's'}`;
 
 export function DawgShow({ result, title, slides: intro, people, onExit, look: initialLook = 'photos', onLookChange, highlights = true, highlightsAi, revealTrack }: {
@@ -504,7 +509,7 @@ function Reveal({ cat, n }: { cat: CategoryResult; n: number }) {
                   <span className="dawg-top3-rank tabular">{ordinal(x.rank)}</span>
                   <Face person={x.person} size={44} />
                   <span className="dawg-bar-name">{x.person.name}</span>
-                  <span className="dawg-top3-votes tabular">{votesLabel(x.votes)}</span>
+                  <span className="dawg-top3-votes tabular">{pickLabel(x, top.some(y => y.runners > 0))}</span>
                 </li>
               ))}
             </ol>

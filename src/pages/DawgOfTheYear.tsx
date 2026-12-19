@@ -22,7 +22,7 @@ import { KdMark } from '@/components/KdMark';
 import { loadRevealTrack, removeRevealTrack, saveRevealTrack } from '@/lib/dawgMusic';
 import { computeHighlights, highlightFacts, resultsHash, type HighlightsAi } from '@/lib/dawgHighlights';
 import {
-  DEFAULT_POINTS, IGNORE, computeResult, fetchResponses, isSheetsLink, newId, normaliseName, parseAwardsCsv, pointsOf,
+  DEFAULT_PICKS, DEFAULT_POINTS, IGNORE, picksOf, responsesFromCsv, computeResult, fetchResponses, isSheetsLink, newId, normaliseName, parseAwardsCsv, pointsOf,
   type AwardKind, type DawgPerson, type DawgSettings, type IntroSlide, type Responses,
 } from '@/lib/dawgAwards';
 
@@ -169,6 +169,26 @@ export default function DawgOfTheYear() {
       toast({ title: 'Could not load the sheet', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
     } finally {
       setFetching(false);
+    }
+  };
+
+  const resultsFileRef = useRef<HTMLInputElement>(null);
+  const uploadResults = async (file: File) => {
+    if (!competition) return;
+    try {
+      if (/\.xlsx?$/i.test(file.name)) throw new Error('Save it as CSV first (in Excel: File, Save As, CSV), or paste it into Google Sheets and use the link.');
+      const r = responsesFromCsv(await file.text());
+      if (!r.rows.length) throw new Error('That file has no rows.');
+      const now = new Date().toISOString();
+      setResponses(r);
+      setFetchedAt(now);
+      const { error } = await supabase
+        .from('dawg_awards')
+        .upsert({ competition_id: competition.id, sheet_url: sheetUrl.trim() || null, settings: settings as unknown as Json, responses: r as unknown as Json, fetched_at: now, updated_at: now });
+      if (error) throw error;
+      toast({ title: `${file.name} loaded` });
+    } catch (e) {
+      toast({ title: 'Could not load that file', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
     }
   };
 
@@ -345,7 +365,7 @@ export default function DawgOfTheYear() {
           <div>
             <h2 className="section-title">Votes</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              In the Google Form, open Responses and click View in Sheets. Share that sheet so anyone with the link can view, and paste its link here.
+              Paste the results sheet: one row per award with each voter's First Place and Runner Up picks (a Google Form's responses sheet works too). Share it so anyone with the link can view.
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -353,6 +373,13 @@ export default function DawgOfTheYear() {
             <Button onClick={generate} disabled={fetching || !sheetUrl.trim()} className="shrink-0">
               {fetching ? <Loader2 className="h-4 w-4 animate-spin" /> : responses ? <RefreshCw className="h-4 w-4" /> : null}
               {responses ? 'Refresh votes' : 'Generate'}
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <span>Or upload the results as a CSV (in Excel: File, Save As, CSV).</span>
+            <input ref={resultsFileRef} type="file" accept=".csv,text/csv,.xlsx" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadResults(f); }} />
+            <Button variant="outline" size="sm" onClick={() => resultsFileRef.current?.click()}>
+              <FileUp className="h-4 w-4" /> Upload CSV
             </Button>
           </div>
           {responses && (
@@ -447,10 +474,26 @@ export default function DawgOfTheYear() {
               <h2 className="section-title">Points</h2>
               <p className="mt-1 text-sm text-muted-foreground">What each place in an award is worth. The most points overall wins Dawg of the Year. Ties share the place.</p>
             </div>
-            <Button variant="outline" size="sm" onClick={() => patch({ points: DEFAULT_POINTS })}>
+            <Button variant="outline" size="sm" onClick={() => patch({ points: DEFAULT_POINTS, picks: DEFAULT_PICKS })}>
               <RotateCcw className="h-4 w-4" /> Defaults
             </Button>
           </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(['first', 'runner'] as const).map(role => (
+              <label key={role} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+                <span className="font-semibold">{role === 'first' ? 'A first-place pick counts' : 'A runner-up pick counts'}</span>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  value={picksOf(settings)[role]}
+                  onChange={e => patch(s => ({ picks: { ...picksOf(s), [role]: Number(e.target.value) || 0 } }))}
+                  className="h-9 w-20 tabular"
+                  aria-label={role === 'first' ? 'First-place pick value' : 'Runner-up pick value'}
+                />
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Each award ranks people by their picks (ties go to more first-place picks), then the places below earn points.</p>
           <div className="grid gap-3 sm:grid-cols-3">
             {KINDS.map(k => (
               <div key={k.value} className="space-y-2 rounded-lg border border-border p-3">
