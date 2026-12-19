@@ -945,13 +945,7 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
       {/* Draft Status */}
       {draftActive && !draftComplete && (
         <div className="flex flex-col items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 sm:flex-row">
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-destructive" />
-            </span>
-            <span className="label text-destructive">Draft live</span>
-          </div>
+          <span className="chip !bg-[hsl(var(--k-red))] !text-[hsl(var(--paper))]">Draft live</span>
           <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
             <span className="truncate">{currentPickTeam?.name}</span>
             <span className="text-primary/70">on the clock</span>

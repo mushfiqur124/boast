@@ -81,10 +81,7 @@ const ViewOnly = () => {
               </div>
               <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">{competition.name}</h1>
             </div>
-            <div className="flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-              Live
-            </div>
+            <span className="chip !bg-[hsl(var(--k-red))] !text-[hsl(var(--paper))]">Live</span>
           </div>
         </div>
       </div>
