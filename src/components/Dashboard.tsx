@@ -5,6 +5,7 @@ import { Trophy, Users, User, Target, Star, Crown } from "lucide-react";
 import { ActivityIcon } from "./ActivityIcon";
 import { supabase } from "@/integrations/supabase/client";
 import AiTake from "@/components/AiTake";
+import TopPerformers from "@/components/TopPerformers";
 import { Avatar } from "@/components/avatar/Avatar";
 import { registerTeamColors } from "@/components/avatar/traits";
 import type { Json } from "@/integrations/supabase/types";
@@ -216,6 +217,8 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
           </ol>
         )}
       </section>
+
+      <TopPerformers competitionId={competitionId} />
 
       {/* Activities Progress */}
       <Card className="shadow-none">
