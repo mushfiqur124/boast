@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,8 +9,13 @@ import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Trophy, Trash2, Swords, Crown, Loader2 } from "lucide-react";
+import { Trophy, Trash2, Swords, Crown, Loader2, Play, ListChecks } from "lucide-react";
 import { ordinal, placementPoints } from "@/lib/activityFormat";
+import { hasSavedTriviaGame } from "./trivia/storageKeys";
+import { saveActivityResults, winLossTeamScores, type ScoreInsert, type ScoringRules } from "@/lib/teamScores";
+
+// The trivia host view carries the whole question pool, so it loads on demand.
+const TriviaGame = lazy(() => import('./trivia/TriviaGame'));
 
 interface Activity {
   id: string;
@@ -40,13 +45,6 @@ interface Participant {
   team_id: string;
 }
 
-interface ScoringRules {
-  teamWin: number;
-  teamLoss: number;
-  firstPlace: number;
-  secondPlace: number;
-  lastPlace: number;
-}
 
 interface TeamSummary {
   team_id: string;
@@ -83,6 +81,7 @@ const ScoreEntry = ({
   const [matchPlayer2, setMatchPlayer2] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [playingTrivia, setPlayingTrivia] = useState(false);
   const [scoringRules, setScoringRules] = useState<ScoringRules>({
     teamWin: 50,
     teamLoss: 0,
@@ -400,13 +399,7 @@ const ScoreEntry = ({
   const saveScores = async () => {
     setSaving(true);
     try {
-      // Delete existing scores for this activity
-      await supabase
-        .from('scores')
-        .delete()
-        .eq('activity_id', activity.id);
-
-      const scoreInserts = [];
+      const scoreInserts: ScoreInsert[] = [];
 
       if (activity.type === 'team') {
         // Team competition scoring
@@ -425,42 +418,14 @@ const ScoreEntry = ({
               });
             }
           }
-        } else {
+        } else if (selectedWinnerTeam) {
           // Win/lose mode
-          if (selectedWinnerTeam) {
-            teams.forEach(team => {
-              const isWinner = team.id === selectedWinnerTeam;
-              scoreInserts.push({
-                activity_id: activity.id,
-                team_id: team.id,
-                participant_id: null,
-                value: isWinner ? 1 : 0,
-                individual_score: null,
-                score_type: 'team',
-                points_earned: isWinner ? scoringRules.teamWin : scoringRules.teamLoss
-              });
-            });
-          }
+          scoreInserts.push(...winLossTeamScores(activity.id, teams, selectedWinnerTeam, scoringRules));
         }
       } else {
         // Individual competition scoring
         const teamSummaries = calculateTeamSummaries();
 
-        if (format === 'matches') {
-          const { error: deleteMatchesError } = await supabase
-            .from('matches')
-            .delete()
-            .eq('activity_id', activity.id);
-          if (deleteMatchesError) throw deleteMatchesError;
-
-          if (matches.length > 0) {
-            const { error: matchesError } = await supabase
-              .from('matches')
-              .insert(matches.map(m => ({ ...m, activity_id: activity.id })));
-            if (matchesError) throw matchesError;
-          }
-        }
-        
         // Insert individual scores. individual_score is always higher-is-better;
         // value keeps the raw place (placement) or losses (matches) for display.
         for (const [participantId, score] of Object.entries(getEffectiveScores())) {
@@ -491,14 +456,6 @@ const ScoreEntry = ({
         }
       }
 
-      if (scoreInserts.length > 0) {
-        const { error: scoresError } = await supabase
-          .from('scores')
-          .insert(scoreInserts);
-
-        if (scoresError) throw scoresError;
-      }
-
       // Calculate winner based on activity type
       let winner = '';
       if (activity.type === 'team') {
@@ -516,19 +473,30 @@ const ScoreEntry = ({
         }
       }
 
-      // Mark activity as completed and store winner
-      const { error: activityError } = await supabase
-        .from('activities')
-        .update({ 
-          completed: true,
-          winner: winner
-        })
-        .eq('id', activity.id);
+      // Head-to-head activities rewrite their matches between clearing and inserting scores
+      const rewriteMatches = async () => {
+        const { error: deleteMatchesError } = await supabase
+          .from('matches')
+          .delete()
+          .eq('activity_id', activity.id);
+        if (deleteMatchesError) throw deleteMatchesError;
 
-      if (activityError) throw activityError;
+        if (matches.length > 0) {
+          const { error: matchesError } = await supabase
+            .from('matches')
+            .insert(matches.map(m => ({ ...m, activity_id: activity.id })));
+          if (matchesError) throw matchesError;
+        }
+      };
 
-      // Recalculate team totals from all scores (instead of incrementally adding)
-      await recalculateAllTeamTotals();
+      // Replace scores, mark the activity completed, recalculate team totals
+      await saveActivityResults({
+        activityId: activity.id,
+        teamIds: teams.map(t => t.id),
+        scoreInserts,
+        winner,
+        afterDelete: activity.type !== 'team' && format === 'matches' ? rewriteMatches : undefined,
+      });
 
       toast({
         title: "Scores Saved!",
@@ -550,33 +518,6 @@ const ScoreEntry = ({
     }
   };
 
-  // Helper function to recalculate all team totals from scratch
-  const recalculateAllTeamTotals = async () => {
-    try {
-      for (const team of teams) {
-        // Calculate total score for this team from all scores
-        const { data: teamScores, error: scoresError } = await supabase
-          .from('scores')
-          .select('points_earned')
-          .eq('team_id', team.id);
-
-        if (scoresError) throw scoresError;
-
-        const totalScore = teamScores?.reduce((sum, score) => sum + score.points_earned, 0) || 0;
-
-        // Update team total
-        const { error: updateError } = await supabase
-          .from('teams')
-          .update({ total_score: totalScore })
-          .eq('id', team.id);
-
-        if (updateError) throw updateError;
-      }
-    } catch (error) {
-      console.error('Error recalculating team totals:', error);
-    }
-  };
-
   if (loading) {
     return (
       <Dialog open={true} onOpenChange={onClose}>
@@ -587,6 +528,32 @@ const ScoreEntry = ({
           </div>
         </DialogContent>
       </Dialog>
+    );
+  }
+
+  const isTrivia = activity.format === 'trivia';
+
+  if (playingTrivia) {
+    return (
+      <Suspense
+        fallback={
+          <div className="fixed inset-0 z-50 flex items-center justify-center gap-2 bg-background text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading questions...
+          </div>
+        }
+      >
+        <TriviaGame
+          activity={activity}
+          competitionId={competitionId}
+          teams={teams}
+          onClose={() => setPlayingTrivia(false)}
+          onSaved={() => {
+            onScoresUpdated();
+            onClose();
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -625,6 +592,30 @@ const ScoreEntry = ({
           {activity.type === 'team' ? (
             // Team scoring
             <div className="space-y-5">
+              {isTrivia && (
+                <div className="flex flex-col gap-4 rounded-xl border border-primary/25 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <ListChecks className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="font-semibold tracking-tight text-foreground">Host it here</p>
+                      <p className="text-sm text-muted-foreground">
+                        {hasSavedTriviaGame(activity.id)
+                          ? 'A game is in progress on this device. Pick up where you left off.'
+                          : 'Run the questions full screen, award each one, and the result saves itself.'}
+                      </p>
+                    </div>
+                  </div>
+                  <Button size="lg" onClick={() => setPlayingTrivia(true)} className="shrink-0">
+                    <Play className="h-4 w-4" />
+                    {hasSavedTriviaGame(activity.id) ? 'Resume trivia' : 'Play trivia'}
+                  </Button>
+                </div>
+              )}
+              {isTrivia && (
+                <p className="eyebrow">Or enter the result by hand</p>
+              )}
               <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-surface-2 px-4 py-3">
                 <Label htmlFor="custom-scores" className="text-sm font-normal text-muted-foreground">
                   Use custom scores instead of win/lose

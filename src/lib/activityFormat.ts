@@ -1,11 +1,15 @@
-// How an individual activity is scored. Stored in activities.format.
+// How an activity is scored. Stored in activities.format.
 //   score     - each player enters a number, higher is better
 //   placement - each player gets a finishing place, 1 is best
 //   matches   - 1v1 matches between players on different teams; wins count
-export type ActivityFormat = 'score' | 'placement' | 'matches';
+//   trivia    - team activity hosted in-app; each team's value is questions answered correctly
+export type ActivityFormat = 'score' | 'placement' | 'matches' | 'trivia';
 
 export const formatLabel = (format?: string | null) =>
-  format === 'placement' ? 'Placement' : format === 'matches' ? 'Head-to-head' : 'Score';
+  format === 'placement' ? 'Placement'
+    : format === 'matches' ? 'Head-to-head'
+    : format === 'trivia' ? 'Trivia'
+    : 'Score';
 
 export const ordinal = (n: number) => {
   const s = ['th', 'st', 'nd', 'rd'];

@@ -121,7 +121,9 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
             name: newActivity.name,
             type: newActivity.type,
             unit: newActivity.type === 'individual' && newActivity.format === 'score' ? newActivity.unit || null : null,
-            format: newActivity.type === 'individual' ? newActivity.format : 'score'
+            format: newActivity.type === 'individual'
+              ? newActivity.format
+              : newActivity.format === 'trivia' ? 'trivia' : 'score'
           }
         ])
         .select()
@@ -153,7 +155,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
     { name: 'Plank', type: 'individual', unit: 'seconds' },
     { name: 'Grip Test', type: 'individual', unit: 'number' },
     { name: 'Arm Wrestle', type: 'individual', unit: '', format: 'matches' },
-    { name: 'Kahoot Trivia', type: 'individual', unit: 'points' },
+    { name: 'Kahoot Trivia', type: 'team', unit: '', format: 'trivia' },
     { name: 'Wikipedia Race', type: 'team', unit: '' },
     { name: 'Tapple', type: 'individual', unit: '', format: 'placement' },
     { name: 'Blind Soda Taste Test', type: 'individual', unit: 'correct' },
@@ -285,7 +287,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                 <Select 
                   value={newActivity.type} 
                   onValueChange={(value: string) => 
-                    setNewActivity({ ...newActivity, type: value })
+                    setNewActivity({ ...newActivity, type: value, format: 'score' })
                   }
                 >
                   <SelectTrigger>
@@ -313,6 +315,25 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                       <SelectItem value="score">Score (higher is better)</SelectItem>
                       <SelectItem value="placement">Placement (1st, 2nd, 3rd...)</SelectItem>
                       <SelectItem value="matches">Head-to-head matches</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {newActivity.type === 'team' && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="activity-team-format">Scoring Format</Label>
+                  <Select
+                    value={newActivity.format === 'trivia' ? 'trivia' : 'score'}
+                    onValueChange={(value: string) =>
+                      setNewActivity({ ...newActivity, format: value as ActivityFormat })
+                    }
+                  >
+                    <SelectTrigger id="activity-team-format">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="score">Win / lose</SelectItem>
+                      <SelectItem value="trivia">Trivia (hosted in the app)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -405,7 +426,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                     <Badge variant="secondary">
                       {activity.type === 'team' ? 'Team' : 'Individual'}
                     </Badge>
-                    {activity.type === 'individual' && activity.format && activity.format !== 'score' && (
+                    {activity.format && activity.format !== 'score' && (
                       <Badge variant="outline">{formatLabel(activity.format)}</Badge>
                     )}
                     {activity.unit && (
@@ -429,7 +450,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                   className="flex-1 sm:flex-none"
                 >
                   <Edit className="h-3.5 w-3.5 mr-1.5" />
-                  {activity.completed ? 'Edit Scores' : 'Enter Scores'}
+                  {activity.format === 'trivia' && !activity.completed ? 'Play Trivia' : activity.completed ? 'Edit Scores' : 'Enter Scores'}
                 </Button>
                 <Button 
                   variant="ghost" 

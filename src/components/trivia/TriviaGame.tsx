@@ -1,0 +1,585 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { Check, Crown, Flag, Loader2, Play, RotateCcw, SkipForward, Undo2, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Input } from '@/components/ui/input';
+import { toast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
+import { cn } from '@/lib/utils';
+import { allQuestions, CATEGORY_LABEL, type TriviaCategory } from '@/data/trivia';
+import {
+  DEFAULT_SCORING_RULES, fetchScoringRules, saveActivityResults, tiePoints, winLossTeamScores, type ScoringRules,
+} from '@/lib/teamScores';
+import {
+  award, displayQuestion, endEarly, loadGame, loadUsed, markUsed, newGame, poolFor, reveal, skip, storeGame, tally, undo,
+  type Award, type TriviaGameState,
+} from './triviaState';
+
+interface Team {
+  id: string;
+  name: string;
+}
+
+const COUNT_OPTIONS = [10, 20, 30, 50];
+const LETTERS = ['A', 'B', 'C', 'D'];
+const CATEGORIES = Object.keys(CATEGORY_LABEL) as TriviaCategory[];
+const CATEGORY_COUNTS = allQuestions.reduce<Record<string, number>>((acc, q) => {
+  acc[q.category] = (acc[q.category] || 0) + 1;
+  return acc;
+}, {});
+
+const Kbd = ({ children, className }: { children: React.ReactNode; className?: string }) => (
+  <kbd
+    className={cn(
+      'hidden min-w-[1.25rem] items-center justify-center rounded border border-border bg-surface-2 px-1 font-mono text-[10px] font-medium leading-4 text-muted-foreground md:inline-flex',
+      className,
+    )}
+  >
+    {children}
+  </kbd>
+);
+
+const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    className={cn(
+      'inline-flex h-9 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      active
+        ? 'border-primary bg-primary/10 text-primary'
+        : 'border-border bg-card text-muted-foreground hover:border-muted-foreground/30 hover:text-foreground',
+    )}
+  >
+    {children}
+  </button>
+);
+
+function verdict(a: number, b: number, total: number) {
+  const margin = Math.abs(a - b);
+  if (total === 0) return 'No questions played.';
+  if (margin === 0) return 'Dead even. Nobody gets bragging rights.';
+  if (margin === 1) return 'Decided by a single question.';
+  if (margin >= Math.max(5, total / 3)) return 'Not close. Not even a little.';
+  return 'A clear win on the night.';
+}
+
+const TriviaGame = ({
+  activity,
+  competitionId,
+  teams,
+  onClose,
+  onSaved,
+}: {
+  activity: { id: string; name: string };
+  competitionId: string;
+  teams: Team[];
+  onClose: () => void;
+  onSaved: () => void;
+}) => {
+  const teamIds = useMemo(() => teams.map(t => t.id), [teams]);
+  const [game, setGame] = useState<TriviaGameState | null>(() => loadGame(activity.id, teamIds));
+  const [rules, setRules] = useState<ScoringRules>(DEFAULT_SCORING_RULES);
+  const [saving, setSaving] = useState(false);
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  // Setup
+  const [count, setCount] = useState(20);
+  const [customCount, setCustomCount] = useState('');
+  const [categories, setCategories] = useState<TriviaCategory[]>([]);
+
+  useEffect(() => {
+    fetchScoringRules(competitionId).then(setRules).catch(err => console.error('Error loading scoring rules:', err));
+  }, [competitionId]);
+
+  useEffect(() => {
+    storeGame(activity.id, game);
+  }, [activity.id, game]);
+
+  const teamA = teams.find(t => t.id === game?.teamIds[0]) ?? teams[0];
+  const teamB = teams.find(t => t.id === game?.teamIds[1]) ?? teams[1];
+
+  const pool = useMemo(() => poolFor(categories), [categories]);
+  const freshCount = useMemo(() => {
+    const used = loadUsed(competitionId);
+    return pool.filter(q => !used.has(q.id)).length;
+  }, [pool, competitionId]);
+  const plannedCount = Math.min(customCount ? parseInt(customCount, 10) || 0 : count, pool.length);
+
+  const start = () => {
+    if (!teamA || !teamB || plannedCount < 1) return;
+    setGame(newGame([teamA.id, teamB.id], categories, plannedCount, loadUsed(competitionId)));
+  };
+
+  const act = useCallback(
+    (fn: (g: TriviaGameState) => TriviaGameState) => setGame(g => (g ? fn(g) : g)),
+    [],
+  );
+  const doSkip = useCallback(() => act(g => skip(g, loadUsed(competitionId))), [act, competitionId]);
+
+  const scores = game ? tally(game) : { a: 0, b: 0 };
+  const played = game?.awards.length ?? 0;
+
+  const persist = async () => {
+    if (!game || !teamA || !teamB) return;
+    setSaving(true);
+    try {
+      const { a, b } = tally(game);
+      const winner = a > b ? teamA : b > a ? teamB : null;
+      await saveActivityResults({
+        activityId: activity.id,
+        teamIds,
+        scoreInserts: winLossTeamScores(activity.id, [teamA, teamB], winner?.id ?? null, rules, { [teamA.id]: a, [teamB.id]: b }),
+        winner: winner?.name ?? '',
+      });
+      markUsed(competitionId, [...game.queue.slice(0, game.awards.length), ...game.skipped]);
+      setGame(null);
+      storeGame(activity.id, null);
+      toast({ title: 'Trivia saved', description: winner ? `${winner.name} take ${activity.name}, ${Math.max(a, b)} to ${Math.min(a, b)}.` : `${activity.name} ends level at ${a} each.` });
+      onSaved();
+    } catch (error) {
+      console.error('Error saving trivia results:', error);
+      toast({ title: 'Error', description: 'Failed to save trivia results', variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const save = async () => {
+    const { count: existing, error } = await supabase
+      .from('scores')
+      .select('id', { count: 'exact', head: true })
+      .eq('activity_id', activity.id);
+    if (!error && (existing ?? 0) > 0) setConfirmOverwrite(true);
+    else await persist();
+  };
+
+  // Keyboard shortcuts for hosting from a laptop
+  const keyState = useRef({ game, confirm: confirmOverwrite || confirmDiscard });
+  keyState.current = { game, confirm: confirmOverwrite || confirmDiscard };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const { game: g, confirm } = keyState.current;
+      if (!g || g.finished || confirm || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      const awardKeys: Record<string, Award> = { '1': 'a', '2': 'b', '3': 'both', '0': 'none' };
+      let handled = true;
+      if (e.key === ' ' || e.key === 'Enter') act(reveal);
+      else if (e.key in awardKeys) act(x => award(x, awardKeys[e.key]));
+      else if (e.key === 's' || e.key === 'S') doSkip();
+      else if (e.key === 'u' || e.key === 'U' || e.key === 'Backspace') act(undo);
+      else handled = false;
+      if (handled) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [act, doSkip]);
+
+  if (teams.length !== 2 || !teamA || !teamB) {
+    return (
+      <Shell title={activity.name} onClose={onClose}>
+        <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center px-6 text-center">
+          <p className="text-lg font-semibold tracking-tight">Trivia needs exactly two teams</p>
+          <p className="mt-1 text-sm text-muted-foreground">This competition has {teams.length}. Set up two teams in the Teams tab first.</p>
+        </div>
+      </Shell>
+    );
+  }
+
+  // ---------- Setup ----------
+  if (!game) {
+    const toggleCategory = (c: TriviaCategory) =>
+      setCategories(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]));
+    return (
+      <Shell title={activity.name} onClose={onClose}>
+        <div className="mx-auto w-full max-w-3xl flex-1 space-y-8 px-5 py-8 sm:py-12">
+          <div className="space-y-2">
+            <p className="eyebrow">New game</p>
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+              {teamA.name} <span className="text-muted-foreground">vs</span> {teamB.name}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Read each question out loud, reveal the answer, then award it. Most correct wins{' '}
+              <span className="tabular font-medium text-foreground">+{rules.teamWin}</span> pts.
+            </p>
+          </div>
+
+          <section className="space-y-3">
+            <div className="flex items-baseline justify-between gap-4">
+              <h3 className="text-sm font-semibold tracking-tight">Questions</h3>
+              <span className="tabular font-mono text-xs text-muted-foreground">
+                {pool.length} in pool, {freshCount} unplayed
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {COUNT_OPTIONS.map(n => (
+                <Chip key={n} active={!customCount && count === n} onClick={() => { setCount(n); setCustomCount(''); }}>
+                  <span className="tabular font-mono">{n}</span>
+                </Chip>
+              ))}
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={pool.length}
+                placeholder="Custom"
+                value={customCount}
+                onChange={e => setCustomCount(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                className={cn('tabular h-9 w-28 rounded-full font-mono', customCount && 'border-primary')}
+                aria-label="Custom number of questions"
+              />
+            </div>
+            {plannedCount < (customCount ? parseInt(customCount, 10) || 0 : count) && (
+              <p className="text-xs text-warning">Only {pool.length} questions match, so the game will have {plannedCount}.</p>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <div className="flex items-baseline justify-between gap-4">
+              <h3 className="text-sm font-semibold tracking-tight">Categories</h3>
+              {categories.length > 0 && (
+                <button type="button" onClick={() => setCategories([])} className="text-xs font-medium text-primary hover:underline">
+                  Use all
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Chip active={categories.length === 0} onClick={() => setCategories([])}>All</Chip>
+              {CATEGORIES.filter(c => CATEGORY_COUNTS[c]).map(c => (
+                <Chip key={c} active={categories.includes(c)} onClick={() => toggleCategory(c)}>
+                  {CATEGORY_LABEL[c]}
+                  <span className="tabular font-mono text-[11px] opacity-60">{CATEGORY_COUNTS[c]}</span>
+                </Chip>
+              ))}
+            </div>
+          </section>
+
+          <div className="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <p className="hidden text-xs text-muted-foreground md:block">
+              Shortcuts: <Kbd>Space</Kbd> reveal, <Kbd>1</Kbd> <Kbd>2</Kbd> team, <Kbd>3</Kbd> both, <Kbd>0</Kbd> neither, <Kbd>S</Kbd> skip, <Kbd>U</Kbd> undo
+            </p>
+            <Button size="lg" onClick={start} disabled={plannedCount < 1}>
+              <Play />
+              Start {plannedCount} questions
+            </Button>
+          </div>
+        </div>
+      </Shell>
+    );
+  }
+
+  const scoreboard = (
+    <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-2 sm:gap-3">
+      {[{ team: teamA, n: scores.a, key: '1' }, { team: teamB, n: scores.b, key: '2' }].map(({ team, n, key }, i) => {
+        const leading = n > (i === 0 ? scores.b : scores.a);
+        return (
+          <div
+            key={team.id}
+            className={cn(
+              'flex min-w-0 items-center justify-between gap-3 rounded-xl border bg-card px-3 py-2.5 transition-colors sm:px-4 sm:py-3',
+              leading ? 'border-primary/40' : 'border-border',
+              i === 1 && 'order-3 flex-row-reverse text-right',
+            )}
+          >
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold tracking-tight sm:text-base">{team.name}</div>
+              <div className="eyebrow hidden sm:block">{leading ? 'Leading' : n === (i === 0 ? scores.b : scores.a) ? 'Level' : 'Chasing'}</div>
+            </div>
+            <span
+              key={n}
+              className={cn(
+                'tabular font-mono text-2xl font-semibold tracking-tight duration-300 animate-in zoom-in-75 fade-in-0 sm:text-4xl',
+                leading ? 'text-primary' : 'text-foreground',
+              )}
+            >
+              {n}
+            </span>
+          </div>
+        );
+      })}
+      <div className="order-2 flex items-center font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">vs</div>
+    </div>
+  );
+
+  // ---------- End screen ----------
+  if (game.finished) {
+    const { a, b } = scores;
+    const winner = a > b ? teamA : b > a ? teamB : null;
+    const pts = (team: Team) => (winner === null ? tiePoints(rules) : winner.id === team.id ? rules.teamWin : rules.teamLoss);
+    const recap = game.awards.map((x, i) => ({ x, q: displayQuestion(game, i) }));
+    const who = (x: Award) => (x === 'a' ? teamA.name : x === 'b' ? teamB.name : x === 'both' ? 'Both' : 'Neither');
+    return (
+      <Shell title={activity.name} onClose={onClose}>
+        <div className="mx-auto w-full max-w-3xl flex-1 space-y-8 px-5 py-8 sm:py-12">
+          <div className="space-y-3 text-center">
+            <p className="eyebrow">{played === game.queue.length ? 'Final' : `Ended after ${played} of ${game.queue.length}`}</p>
+            {winner ? (
+              <h2 className="flex items-center justify-center gap-3 text-3xl font-semibold tracking-tight sm:text-5xl">
+                <Crown className="h-8 w-8 shrink-0 text-gold sm:h-10 sm:w-10" />
+                <span className="min-w-0 truncate">{winner.name} win</span>
+              </h2>
+            ) : (
+              <h2 className="text-3xl font-semibold tracking-tight sm:text-5xl">It's a tie</h2>
+            )}
+            <p className="text-sm text-muted-foreground">{verdict(a, b, played)}</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            {[{ team: teamA, n: a }, { team: teamB, n: b }].map(({ team, n }) => {
+              const won = winner?.id === team.id;
+              return (
+                <div key={team.id} className={cn('rounded-2xl border bg-card p-5 text-center sm:p-6', won ? 'border-primary/40 bg-primary/5' : 'border-border')}>
+                  <div className="truncate text-sm font-semibold tracking-tight sm:text-base">{team.name}</div>
+                  <div className={cn('tabular mt-2 font-mono text-5xl font-semibold tracking-tight sm:text-7xl', won ? 'text-primary' : 'text-foreground')}>{n}</div>
+                  <div className="eyebrow mt-1">correct</div>
+                  <div className="tabular mt-4 border-t border-border pt-3 font-mono text-sm text-muted-foreground">
+                    <span className={cn('font-medium', pts(team) > 0 ? 'text-success' : 'text-foreground')}>+{pts(team)}</span> pts
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
+            <div className="flex gap-2">
+              <Button variant="outline" size="lg" onClick={() => act(undo)}>
+                <Undo2 />
+                {played < game.queue.length ? 'Resume' : 'Undo last'}
+              </Button>
+              <Button variant="ghost" size="lg" className="text-muted-foreground hover:text-destructive" onClick={() => setConfirmDiscard(true)}>
+                <RotateCcw />
+                Discard
+              </Button>
+            </div>
+            <Button size="lg" onClick={save} disabled={saving || played === 0}>
+              {saving ? <Loader2 className="animate-spin" /> : <Check />}
+              Save results
+            </Button>
+          </div>
+
+          {recap.length > 0 && (
+            <section className="space-y-3">
+              <h3 className="eyebrow">Recap</h3>
+              <ol className="divide-y divide-border rounded-xl border border-border bg-card">
+                {recap.map(({ x, q }, i) => q && (
+                  <li key={q.id} className="flex items-start gap-3 px-4 py-3 text-sm">
+                    <span className="tabular w-6 shrink-0 pt-0.5 font-mono text-xs text-muted-foreground">{i + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-foreground">{q.question}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{q.choices[q.answer]}</p>
+                    </div>
+                    <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium',
+                      x === 'none' ? 'border-border text-muted-foreground' : 'border-primary/30 bg-primary/10 text-primary')}>
+                      {who(x)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </div>
+
+        <AlertDialog open={confirmOverwrite} onOpenChange={setConfirmOverwrite}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Overwrite existing results?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {activity.name} already has scores saved. Saving replaces them with this game's result and recalculates team totals.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={persist}>Overwrite</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <DiscardDialog open={confirmDiscard} onOpenChange={setConfirmDiscard} onConfirm={() => setGame(null)} />
+      </Shell>
+    );
+  }
+
+  // ---------- Question ----------
+  const q = displayQuestion(game);
+  if (!q) return null;
+  const awardButtons: { value: Award; label: string; hint: string }[] = [
+    { value: 'a', label: teamA.name, hint: '1' },
+    { value: 'b', label: teamB.name, hint: '2' },
+    { value: 'both', label: 'Both', hint: '3' },
+    { value: 'none', label: 'Neither', hint: '0' },
+  ];
+
+  return (
+    <Shell
+      title={activity.name}
+      onClose={onClose}
+      progress={{ current: game.index + 1, total: game.queue.length }}
+      actions={
+        <Button variant="ghost" size="sm" onClick={() => act(endEarly)} className="text-muted-foreground">
+          <Flag />
+          <span className="hidden sm:inline">End early</span>
+        </Button>
+      }
+    >
+      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 px-4 py-4 sm:gap-8 sm:px-6 sm:py-6">
+        {scoreboard}
+
+        <div className="flex flex-1 flex-col justify-center gap-6 sm:gap-8">
+          <div key={q.id} className="space-y-3 duration-300 animate-in fade-in-0 slide-in-from-bottom-2">
+            <span className="inline-flex rounded-full border border-border bg-surface-2 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              {CATEGORY_LABEL[q.category]}
+            </span>
+            <h2 className="text-balance text-2xl font-semibold leading-tight tracking-tight sm:text-4xl lg:text-5xl">{q.question}</h2>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
+            {q.choices.map((choice, i) => {
+              const correct = i === q.answer;
+              return (
+                <button
+                  key={`${q.id}-${i}`}
+                  type="button"
+                  onClick={() => act(reveal)}
+                  disabled={game.revealed}
+                  className={cn(
+                    'group flex min-h-[3.75rem] items-center gap-3 rounded-xl border px-4 py-3 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[5rem] sm:gap-4 sm:px-5',
+                    !game.revealed && 'border-border bg-card hover:border-primary/40 hover:bg-primary/5 active:scale-[0.99]',
+                    game.revealed && correct && 'border-success bg-success/10',
+                    game.revealed && !correct && 'border-border bg-card opacity-40',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-sm font-semibold transition-colors duration-300 sm:h-10 sm:w-10',
+                      game.revealed && correct ? 'bg-success text-primary-foreground' : 'bg-secondary text-muted-foreground group-hover:text-primary',
+                    )}
+                  >
+                    {game.revealed && correct ? <Check className="h-4 w-4" /> : LETTERS[i]}
+                  </span>
+                  <span className={cn('text-base font-medium sm:text-xl', game.revealed && correct && 'text-foreground')}>{choice}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="sticky bottom-0 -mx-4 border-t border-border bg-background/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+          {game.revealed ? (
+            <div className="space-y-2">
+              <p className="eyebrow">Who got it?</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {awardButtons.map(b => (
+                  <Button
+                    key={b.value}
+                    variant={b.value === 'a' || b.value === 'b' ? 'default' : 'outline'}
+                    size="lg"
+                    onClick={() => act(g => award(g, b.value))}
+                    className="min-w-0 justify-between"
+                  >
+                    <span className="truncate">{b.label}</span>
+                    <Kbd className={cn(b.value === 'a' || b.value === 'b' ? 'border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground/80' : '')}>{b.hint}</Kbd>
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <Button size="lg" className="w-full" onClick={() => act(reveal)}>
+              Reveal answer
+              <Kbd className="border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground/80">Space</Kbd>
+            </Button>
+          )}
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <Button variant="ghost" size="sm" onClick={() => act(undo)} disabled={game.index === 0} className="text-muted-foreground">
+              <Undo2 />
+              Undo
+              <Kbd>U</Kbd>
+            </Button>
+            <Button variant="ghost" size="sm" onClick={doSkip} className="text-muted-foreground">
+              <SkipForward />
+              Skip question
+              <Kbd>S</Kbd>
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Shell>
+  );
+};
+
+function DiscardDialog({ open, onOpenChange, onConfirm }: { open: boolean; onOpenChange: (o: boolean) => void; onConfirm: () => void }) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard this game?</AlertDialogTitle>
+          <AlertDialogDescription>The tally is thrown away and nothing is saved. You'll go back to setup.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep it</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Discard</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** Full-screen host view. Closing keeps the game; it resumes next time it opens. */
+function Shell({
+  title,
+  onClose,
+  progress,
+  actions,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  progress?: { current: number; total: number };
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <DialogPrimitive.Root open onOpenChange={open => !open && onClose()}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Content
+          className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-background duration-200 focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0"
+          aria-describedby={undefined}
+        >
+          <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur">
+            <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4 sm:px-6">
+              <div className="min-w-0 flex-1">
+                <p className="eyebrow leading-none">Trivia</p>
+                <DialogPrimitive.Title className="truncate text-sm font-semibold tracking-tight">{title}</DialogPrimitive.Title>
+              </div>
+              {progress && (
+                <div className="tabular font-mono text-xs text-muted-foreground sm:text-sm">
+                  Question <span className="font-semibold text-foreground">{progress.current}</span> of {progress.total}
+                </div>
+              )}
+              <div className="flex flex-1 items-center justify-end gap-1">
+                {actions}
+                <DialogPrimitive.Close asChild>
+                  <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Close trivia (game is kept)">
+                    <X />
+                  </Button>
+                </DialogPrimitive.Close>
+              </div>
+            </div>
+            {progress && (
+              <div className="h-0.5 w-full bg-secondary">
+                <div className="h-full bg-primary transition-all duration-500" style={{ width: `${((progress.current - 1) / progress.total) * 100}%` }} />
+              </div>
+            )}
+          </header>
+          {children}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+
+export default TriviaGame;
