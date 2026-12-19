@@ -59,6 +59,8 @@ export interface EventLine {
   points: number;
   /** The player's team's points from the event. */
   teamPoints: number | null;
+  /** Extra context, e.g. "Beat Ahnaf head-to-head" for a shared 1st settled between teammates. */
+  note?: string;
 }
 
 export interface PlayerStats {
@@ -77,6 +79,8 @@ export interface PlayerStats {
   perf: number;
   /** Sum of finishing places, for the average place. */
   placeSum: number;
+  /** Bragging rights that don't change the score, e.g. "Ping Pong champ: beat Ahnaf head-to-head". */
+  honors: string[];
   best: EventLine | null;
   events: EventLine[];
 }
@@ -90,7 +94,7 @@ export function perfPoints(place: number, field: number) {
 
 /** Overall individual ranking: performance points, then wins, podiums, average place. */
 export function byPerformance(a: PlayerStats, b: PlayerStats) {
-  return b.perf - a.perf || b.wins - a.wins || b.podiums - a.podiums
+  return b.perf - a.perf || b.wins - a.wins || b.podiums - a.podiums || b.honors.length - a.honors.length
     || a.placeSum / Math.max(1, a.played) - b.placeSum / Math.max(1, b.played)
     || a.participant.name.localeCompare(b.participant.name);
 }
@@ -151,13 +155,61 @@ function resultLabel(activity: StatActivity, row: StatScore, field: number) {
   return `${num(score)}${activity.unit ? ` ${activity.unit}` : ''} out of ${field}`;
 }
 
+/**
+ * Match events (e.g. Ping Pong) are placed by each player's record against the other teams.
+ * Games between teammates don't change the standings, but they settle bragging rights: when
+ * teammates share a place and one beat the other, that player gets a note (and an honor if
+ * it's 1st). Returns null when there are no recorded matches for the event.
+ */
+function matchStanding(activity: StatActivity, indiv: StatScore[], board: StatBoard) {
+  if ((activity.format || 'score') !== 'matches') return null;
+  const games = (board.matches ?? []).filter(m => m.activity_id === activity.id && m.winner_id);
+  if (!games.length) return null;
+  const teamOf = new Map(board.participants.map(p => [p.id, p.team_id]));
+  const nameOf = new Map(board.participants.map(p => [p.id, p.name]));
+  const sideA = (m: StatMatch) => [m.player1_id, m.player1b_id].filter(Boolean) as string[];
+  const sideB = (m: StatMatch) => [m.player2_id, m.player2b_id].filter(Boolean) as string[];
+  const cross = new Map<string, number>();
+  const crossLoss = new Map<string, number>();
+  const beat = new Map<string, Set<string>>();
+  for (const r of indiv) { cross.set(r.participant_id!, 0); crossLoss.set(r.participant_id!, 0); }
+  for (const m of games) {
+    const a = sideA(m);
+    const b = sideB(m);
+    const aWon = a.includes(m.winner_id);
+    const [won, lost] = aWon ? [a, b] : [b, a];
+    const sameTeam = teamOf.get(a[0]) && teamOf.get(a[0]) === teamOf.get(b[0]);
+    if (sameTeam) {
+      for (const w of won) for (const l of lost) {
+        if (!beat.has(w)) beat.set(w, new Set());
+        beat.get(w)!.add(l);
+      }
+      continue;
+    }
+    for (const w of won) cross.set(w, (cross.get(w) ?? 0) + 1);
+    for (const l of lost) crossLoss.set(l, (crossLoss.get(l) ?? 0) + 1);
+  }
+  // Head-to-head among players tied on their record vs the other teams.
+  const notes = new Map<string, string>();
+  for (const r of indiv) {
+    const id = r.participant_id!;
+    const tied = indiv.map(o => o.participant_id!).filter(o => o !== id && cross.get(o) === cross.get(id));
+    const beaten = tied.filter(o => beat.get(id)?.has(o));
+    if (beaten.length && beaten.length === tied.length) {
+      notes.set(id, `Beat ${beaten.map(o => nameOf.get(o) ?? 'a teammate').join(' and ')} head-to-head`);
+    }
+  }
+  const label = (id: string) => `Went ${cross.get(id) ?? 0}-${crossLoss.get(id) ?? 0} vs the other team`;
+  return { cross, notes, label };
+}
+
 /** Stats for every participant, keyed by participant id. */
 export function computePlayerStats(board: StatBoard): Map<string, PlayerStats> {
   const rules = board.rules ?? DEFAULT_SCORING_RULES;
   const teamIds = new Set(board.teams.map(t => t.id));
   const teamName = new Map(board.teams.map(t => [t.id, t.name]));
   const stats = new Map<string, PlayerStats>(
-    board.participants.map(p => [p.id, { participant: p, points: 0, wins: 0, podiums: 0, played: 0, matchWins: 0, matchLosses: 0, perf: 0, placeSum: 0, best: null, events: [] }]),
+    board.participants.map(p => [p.id, { participant: p, points: 0, wins: 0, podiums: 0, played: 0, matchWins: 0, matchLosses: 0, perf: 0, placeSum: 0, honors: [], best: null, events: [] }]),
   );
 
   for (const activity of board.activities) {
@@ -181,10 +233,14 @@ export function computePlayerStats(board: StatBoard): Map<string, PlayerStats> {
     const indiv = rows.filter(s => s.score_type === 'individual' && s.participant_id && s.individual_score !== null);
     if (indiv.length === 0) continue;
     const bonuses = individualBonuses(activity, indiv, board.participants, teamIds, rules);
+    const h2h = matchStanding(activity, indiv, board);
+    const scoreOf = (o: StatScore) => h2h?.cross.get(o.participant_id!) ?? o.individual_score ?? 0;
     for (const r of indiv) {
       const st = stats.get(r.participant_id!);
       if (!st) continue;
-      const place = 1 + indiv.filter(o => (o.individual_score ?? 0) > (r.individual_score ?? 0)).length;
+      const place = 1 + indiv.filter(o => scoreOf(o) > scoreOf(r)).length;
+      const note = h2h?.notes.get(r.participant_id!);
+      if (note && place === 1) st.honors.push(`${activity.name} champ: ${note.charAt(0).toLowerCase()}${note.slice(1)}`);
       const points = bonuses.get(r.participant_id!) ?? 0;
       st.played += 1;
       st.points += points;
@@ -192,7 +248,7 @@ export function computePlayerStats(board: StatBoard): Map<string, PlayerStats> {
       st.placeSum += place;
       if (place === 1) st.wins += 1;
       // Top 3, but last place is never a podium (2nd of 2 is a loss).
-      const someoneBelow = indiv.some(o => (o.individual_score ?? 0) < (r.individual_score ?? 0));
+      const someoneBelow = indiv.some(o => scoreOf(o) < scoreOf(r));
       if (place === 1 || (place <= 3 && someoneBelow)) st.podiums += 1;
       if ((activity.format || 'score') === 'matches') {
         st.matchWins += r.individual_score ?? 0;
@@ -200,8 +256,9 @@ export function computePlayerStats(board: StatBoard): Map<string, PlayerStats> {
       }
       st.events.push({
         activity, kind: 'individual', place, field: indiv.length,
-        result: resultLabel(activity, r, indiv.length),
+        result: h2h ? h2h.label(r.participant_id!) : resultLabel(activity, r, indiv.length),
         points, teamPoints: teamRow(st.participant.team_id)?.points_earned ?? null,
+        ...(note ? { note } : {}),
       });
     }
   }

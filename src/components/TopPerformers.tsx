@@ -87,7 +87,7 @@ export default function TopPerformers({ competitionId }: { competitionId: string
     <section className="space-y-3" data-testid="top-performers">
       <div>
         <h2 className="section-title">Top performers</h2>
-        <p className="mt-1 text-sm font-semibold text-muted-foreground">Points per event by finishing place ({PERF_MAX} for 1st down to 0 for last), added up, so all-rounders count. Ties go to wins, then podiums.</p>
+        <p className="mt-1 text-sm font-semibold text-muted-foreground">Points per event by finishing place ({PERF_MAX} for 1st down to 0 for last), added up, so all-rounders count. Ties go to wins, then podiums. In match events only games vs the other team count; games between teammates settle bragging rights.</p>
       </div>
 
       {top.length === 0 ? (
@@ -118,6 +118,13 @@ export default function TopPerformers({ competitionId }: { competitionId: string
                     <p className="truncate text-sm font-semibold opacity-85">{teamName(s.participant.team_id)}</p>
                   </div>
                 </div>
+                {s.honors.length > 0 && (
+                  <ul className="flex w-full flex-wrap gap-1.5">
+                    {s.honors.map(h => (
+                      <li key={h} className="rounded-full bg-[hsl(var(--paper))] px-2.5 py-0.5 text-xs font-bold text-[hsl(var(--surface-ink))]">{h}</li>
+                    ))}
+                  </ul>
+                )}
                 <div className="grid w-full grid-cols-3 gap-2 text-left">
                   <Stat value={s.wins} label={s.wins === 1 ? 'win' : 'wins'} />
                   <Stat value={s.podiums} label={s.podiums === 1 ? 'podium' : 'podiums'} />
@@ -141,7 +148,10 @@ export default function TopPerformers({ competitionId }: { competitionId: string
                     <Avatar traits={avatarOf(s.participant.id)} name={s.participant.name} colorKey={s.participant.team_id} size="sm" decorative />
                     <div className="min-w-0 flex-1">
                       <h3 className="score-row-name !text-base">{s.participant.name}</h3>
-                      <p className="score-row-players !text-sm">{teamName(s.participant.team_id)}</p>
+                      <p className="score-row-players !text-sm">
+                        {teamName(s.participant.team_id)}
+                        {s.honors.length > 0 && <span className="font-bold"> · {s.honors.join(' · ')}</span>}
+                      </p>
                     </div>
                     <span className="chip hidden sm:inline-flex">{s.wins} {s.wins === 1 ? 'win' : 'wins'}</span>
                     <span className="chip hidden sm:inline-flex">{s.podiums} {s.podiums === 1 ? 'podium' : 'podiums'}</span>

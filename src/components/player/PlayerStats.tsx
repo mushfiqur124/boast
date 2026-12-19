@@ -44,7 +44,7 @@ export function PlayerStatsView({ stats, self }: { stats: PlayerStats; self?: bo
             <p className="score-row-name !text-lg">
               <span className="min-w-0 truncate">{best.activity.name}</span>
             </p>
-            <p className="score-row-players">Best event, {best.result}</p>
+            <p className="score-row-players">Best event, {best.result}{best.note ? ` · ${best.note}` : ''}</p>
           </div>
           <span className="score-row-score tabular !text-2xl">
             {ordinal(best.place!)}
@@ -73,7 +73,7 @@ export function PlayerStatsView({ stats, self }: { stats: PlayerStats; self?: bo
                   <p className="truncate text-base font-bold">{e.activity.name}</p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-1.5">
                     {e.place !== null && <span className="chip tabular">{ordinal(e.place)}</span>}
-                    <span className="text-sm text-muted-foreground">{e.result}</span>
+                    <span className="text-sm text-muted-foreground">{e.result}{e.note ? ` · ${e.note}` : ''}</span>
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
