@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Crown, Maximize2, Volume2, VolumeX, X } from
 import { AvatarRig, type Expression, type Pose } from '@/components/avatar/AvatarRig';
 import { Avatar } from '@/components/avatar/Avatar';
 import { initialsOf, parseTraits, teamColor } from '@/components/avatar/traits';
+import { BUILD_METRICS, RIG, type PartName } from '@/components/avatar/rigSpec';
 import { AnswerShape } from '@/components/trivia/AnswerShape';
 import { fireConfetti } from '@/components/trivia/podiumFx';
 import confetti from 'canvas-confetti';
@@ -98,6 +99,94 @@ function Figure({ person, pose = 'stand', expression = 'happy', size, crown, cla
   );
 }
 
+// ---------------------------------------------------------------------------
+// Winner stances: the defending champ raises the belt, a new champ stands over last
+// year's winner, a first-ever winner plants a flag. Avatars only; photos keep the card.
+// ---------------------------------------------------------------------------
+
+/** Where a hand ends up for a pose, in rig units (shoulder + upper arm + forearm + fist). */
+function fistOf(person: DawgPerson, upper: number, lower: number): [number, number] {
+  const m = BUILD_METRICS[parseTraits(person.avatar)?.build ?? 'regular'];
+  const sx = 100 + m.shoulder - m.arm / 2 + 1;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const a = rad(upper);
+  const b = rad(upper + lower);
+  const ex = sx - 46 * Math.sin(a);
+  const ey = RIG.shoulderY + 46 * Math.cos(a);
+  return [ex - 48 * Math.sin(b), ey + 48 * Math.cos(b)];
+}
+
+function Rig({ person, pose, expression }: { person: DawgPerson; pose: Pose; expression: Expression }) {
+  const traits = parseTraits(person.avatar);
+  return (
+    <AvatarRig
+      traits={traits}
+      standIn={traits ? null : colourOf(person)}
+      standInLabel={traits ? null : initialsOf(person.name)}
+      pose={pose}
+      expression={expression}
+      style={{ width: '100%', height: '100%' }}
+      title={person.name}
+    />
+  );
+}
+
+const RAISE: Partial<Record<PartName, number>> = { 'arm-r-upper': -150, 'arm-r-lower': -10 };
+
+/** Defending champ: the title belt held high. */
+function BeltFigure({ person, className, style }: { person: DawgPerson; className?: string; style?: CSSProperties }) {
+  const [x, y] = fistOf(person, RAISE['arm-r-upper']!, RAISE['arm-r-lower']!);
+  return (
+    <div className={`dawg-fig dawg-stance ${className ?? ''}`} style={style}>
+      <Rig person={person} pose="raise" expression="smug" />
+      <svg className="dawg-prop dawg-belt" viewBox="0 0 200 360" aria-hidden>
+        <g transform={`translate(${x} ${y}) scale(1.45)`}>
+          <path d="M-7 -4 C -12 30, -10 70, -4 110 L 6 110 C 2 70, 2 30, 7 -4 Z" className="dawg-belt-strap" />
+          <ellipse cx="-1" cy="52" rx="27" ry="23" className="dawg-belt-plate" />
+          <ellipse cx="-1" cy="52" rx="19" ry="16" className="dawg-belt-inner" />
+          <path d="M-1 40 L 3 48 L 12 49 L 5 55 L 7 64 L -1 59 L -9 64 L -7 55 L -14 49 L -5 48 Z" className="dawg-belt-star" />
+          <rect x="-8" y="16" width="13" height="11" rx="2" className="dawg-belt-plate" />
+          <rect x="-7" y="80" width="12" height="11" rx="2" className="dawg-belt-plate" />
+          <ellipse cx="-12" cy="44" rx="5" ry="3" className="dawg-belt-glint" />
+        </g>
+      </svg>
+    </div>
+  );
+}
+
+/** First winner of a new award: plants the flag. */
+function FlagFigure({ person, className, style }: { person: DawgPerson; className?: string; style?: CSSProperties }) {
+  const [x, y] = fistOf(person, RAISE['arm-r-upper']!, RAISE['arm-r-lower']!);
+  return (
+    <div className={`dawg-fig dawg-stance ${className ?? ''}`} style={style}>
+      <Rig person={person} pose="raise" expression="happy" />
+      <svg className="dawg-prop dawg-flag" viewBox="0 0 200 360" aria-hidden>
+        <line x1={x} y1={y - 70} x2={x} y2={352} className="dawg-flag-pole" />
+        <circle cx={x} cy={y - 72} r="5" className="dawg-flag-knob" />
+        <g className="dawg-flag-cloth" style={{ transformOrigin: `${x}px ${y - 66}px` }}>
+          <path d={`M${x} ${y - 66} L ${x - 78} ${y - 52} L ${x - 66} ${y - 36} L ${x - 80} ${y - 18} L ${x} ${y - 24} Z`} />
+          <text x={x - 34} y={y - 36} textAnchor="middle" className="dawg-flag-text">1st</text>
+        </g>
+      </svg>
+    </div>
+  );
+}
+
+/** A new champ stands over last year's winner, foot on them. Stage is 340 x 360 rig units. */
+function StompScene({ winner, loser, className }: { winner: DawgPerson; loser: DawgPerson; className?: string }) {
+  return (
+    <div className={`dawg-stomp ${className ?? ''}`} aria-label={`${winner.name} takes it from ${loser.name}`}>
+      <div className="dawg-stomp-loser">
+        <Rig person={loser} pose="stand" expression="ko" />
+      </div>
+      <div className="dawg-stomp-winner">
+        <Rig person={winner} pose="stomp" expression="smug" />
+      </div>
+      <span className="dawg-stomp-tag">Dethroned {loser.name}</span>
+    </div>
+  );
+}
+
 const joinNames = (people: DawgPerson[]) =>
   people.length <= 1 ? (people[0]?.name ?? '') : `${people.slice(0, -1).map(p => p.name).join(', ')} and ${people[people.length - 1].name}`;
 
@@ -107,6 +196,20 @@ const pickLabel = (x: { votes: number; firsts: number; runners: number }, ranked
   !ranked
     ? votesLabel(x.firsts)
     : [x.firsts && `${x.firsts} first${x.firsts === 1 ? '' : 's'}`, x.runners && `${x.runners} runner-up`].filter(Boolean).join(', ');
+type Stance = { kind: 'stomp'; loser: DawgPerson } | { kind: 'each'; of: (p: DawgPerson) => 'belt' | 'flag' | 'plain' };
+/** How the winners pose on a reveal. Roasts keep the facepalm. */
+function revealStance(cat: CategoryResult, look: PictureStyle): Stance {
+  if (cat.kind !== 'positive') return { kind: 'each', of: () => 'plain' };
+  const last = new Set(cat.lastYear.people.map(p => p.id));
+  const real = (p: DawgPerson) => !p.id.startsWith('ly:');
+  const showsPhoto = (p: DawgPerson) => look === 'photos' && !!p.photo;
+  const w = cat.winners;
+  const dethroned = cat.lastYear.people.filter(p => real(p) && !w.some(x => x.id === p.id));
+  if (w.length === 1 && !cat.defended && dethroned.length && !showsPhoto(w[0]) && !showsPhoto(dethroned[0])) return { kind: 'stomp', loser: dethroned[0] };
+  const firstEver = cat.isNew || !cat.lastYear.label.trim();
+  return { kind: 'each', of: p => (last.has(p.id) ? 'belt' : firstEver ? 'flag' : 'plain') };
+}
+
 const pointsLabel = (n: number) => `${n} point${Math.abs(n) === 1 ? '' : 's'}`;
 
 export function DawgShow({ result, title, slides: intro, people, onExit, look: initialLook = 'photos', onLookChange, highlights = true, highlightsAi, revealTrack }: {
@@ -133,6 +236,8 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
   const soundOn = useSoundOn();
   const rootRef = useRef<HTMLDivElement>(null);
   const [i, setI] = useState(0);
+  const [jumping, setJumping] = useState(false);
+  const [jumpTo, setJumpTo] = useState('');
   const [count, setCount] = useState(3);
 
   const slides = useMemo<Slide[]>(() => {
@@ -160,7 +265,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
     }
     if (result.champions.length) {
       const rest = result.standings.filter(x => x.rank > 1);
-      if (result.standings.length > 4) s.push({ kind: 'race' });
+      // No full leaderboard in the show: only the top three are ever named.
       for (const place of [3, 2]) {
         const at = rest.filter(x => x.rank === place);
         if (at.length) s.push({ kind: 'place', standing: at, place });
@@ -181,18 +286,33 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
       setChampSkip(0);
     }
   }, [onChampion]);
+  // 3rd and 2nd place: a silhouette and clues first; the reveal comes on its own or on a click.
+  const onPlace = slide.kind === 'place';
+  const [placeOpen, setPlaceOpen] = useState(false);
+  useEffect(() => setPlaceOpen(false), [i]);
   const next = useCallback(() => {
+    if (onPlace && !placeOpen) {
+      setPlaceOpen(true);
+      return;
+    }
     if (onChampion && !champDone) {
       setChampSkip(k => k + 1);
       return;
     }
     setI(n => Math.min(n + 1, slides.length - 1));
-  }, [slides.length, onChampion, champDone]);
+  }, [slides.length, onChampion, champDone, onPlace, placeOpen]);
   const prev = useCallback(() => setI(n => Math.max(n - 1, 0)), []);
 
   // Keyboard: → space enter next, ← back, Esc out, F full screen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.key === 'g' || e.key === 'G') {
+        e.preventDefault();
+        setJumpTo(String(i + 1));
+        setJumping(true);
+        return;
+      }
       if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter' || e.key === 'PageDown') {
         e.preventDefault();
         next();
@@ -205,7 +325,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [next, prev, onExit, cycleLook]);
+  }, [next, prev, onExit, cycleLook, i]);
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -244,11 +364,18 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         sfx('cheer', 0.25);
         if (slide.cat.kind !== 'negative') window.setTimeout(() => fireConfetti(false), 450);
         if (slide.cat.defended) sfx('fanfare', 0.6);
+        if (slide.cat.kind === 'positive' && !slide.cat.defended && slide.cat.winners.length === 1 && slide.cat.lastYear.people.some(p => !p.id.startsWith('ly:'))) {
+          window.setTimeout(() => sfx('thud'), 700);
+          window.setTimeout(() => sfx('ko', 0.7), 760);
+        }
         break;
       case 'race':
-      case 'place':
         music.play('recap');
         sfx('pop');
+        break;
+      case 'place':
+        music.stop(0.3);
+        sfx('drumroll');
         break;
       case 'drumroll':
         music.stop(0.3);
@@ -294,7 +421,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
   useEffect(() => () => audioRef.current?.pause(), []);
 
   const onStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    if ((e.target as HTMLElement).closest('button, input, form')) return;
     const x = e.clientX / window.innerWidth;
     if (x < 0.25) prev();
     else next();
@@ -394,16 +521,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         )}
 
         {slide.kind === 'place' && (
-          <div className="dawg-slide dawg-place" data-place={slide.place}>
-            <span className="dawg-place-badge">{ordinal(slide.place)} place</span>
-            <div className="dawg-place-figs">
-              {slide.standing.map((s, k) => (
-                <Figure key={s.person.id} person={s.person} pose={slide.place === 2 ? 'flex' : 'shrug'} expression={slide.place === 2 ? 'smug' : 'happy'} className="dawg-place-fig" style={{ '--d': `${k * 150}ms` } as CSSProperties} />
-              ))}
-            </div>
-            <h2 className="dawg-h1">{joinNames(slide.standing.map(s => s.person))}</h2>
-            <p className="dawg-sub">{pointsLabel(slide.standing[0].points)}, {slide.standing[0].wins} {slide.standing[0].wins === 1 ? 'category' : 'categories'} won</p>
-          </div>
+          <PlaceScene key={i} place={slide.place} standing={slide.standing} open={placeOpen} onOpen={() => setPlaceOpen(true)} />
         )}
 
         {slide.kind === 'drumroll' && (
@@ -422,8 +540,8 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
 
         {slide.kind === 'final' && (
           <div className="dawg-slide dawg-final">
-            <h2 className="dawg-h2">Final standings</h2>
-            <RaceBars standings={result.standings} />
+            <h2 className="dawg-h2">Your top three</h2>
+            <RaceBars standings={result.standings.filter(x => x.rank <= 3)} />
             <p className="dawg-sub">Thanks for voting, dawgs.</p>
           </div>
         )}
@@ -436,7 +554,35 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         </button>
         <button type="button" onClick={toggleFullscreen} aria-label="Full screen" className="dawg-ctl"><Maximize2 /></button>
         <button type="button" onClick={cycleLook} className="dawg-ctl dawg-ctl--text" title="Switch pictures (P)">{LOOK_LABEL[look]}</button>
-        <span className="dawg-progress tabular" aria-live="polite">{i + 1} / {slides.length}</span>
+        {jumping ? (
+          <form
+            className="dawg-progress dawg-jump"
+            onSubmit={e => {
+              e.preventDefault();
+              const n = Math.round(Number(jumpTo));
+              if (n >= 1 && n <= slides.length) setI(n - 1);
+              setJumping(false);
+            }}
+          >
+            <input
+              autoFocus
+              type="number"
+              min={1}
+              max={slides.length}
+              value={jumpTo}
+              onChange={e => setJumpTo(e.target.value)}
+              onBlur={() => setJumping(false)}
+              onKeyDown={e => e.key === 'Escape' && setJumping(false)}
+              className="dawg-jump-input tabular"
+              aria-label={`Go to slide, 1 to ${slides.length}`}
+            />
+            <span className="tabular">/ {slides.length}</span>
+          </form>
+        ) : (
+          <button type="button" className="dawg-progress dawg-progress-btn tabular" onClick={() => { setJumpTo(String(i + 1)); setJumping(true); }} aria-label={`Slide ${i + 1} of ${slides.length}. Go to another slide`} title="Go to slide (G)">
+            {i + 1} / {slides.length}
+          </button>
+        )}
         <button type="button" onClick={prev} aria-label="Previous slide" className="dawg-ctl" disabled={i === 0}><ChevronLeft /></button>
         <button type="button" onClick={next} aria-label="Next slide" className="dawg-ctl" disabled={i === slides.length - 1}><ChevronRight /></button>
       </div>
@@ -479,13 +625,22 @@ function Reveal({ cat, n }: { cat: CategoryResult; n: number }) {
   const top = cat.ranking.filter(x => x.rank <= 3).slice(0, 4);
   const bad = cat.kind === 'negative';
   const pts = cat.ranking[0]?.points ?? 0;
+  const look = useContext(LookContext);
+  const stance = revealStance(cat, look);
+  const stanceOf = (p: DawgPerson) => (look === 'photos' && p.photo ? 'plain' : stance.kind === 'each' ? stance.of(p) : 'plain');
   return (
     <div className="dawg-slide dawg-reveal" data-tone={TONES[n % 4]} data-many={cat.winners.length > 1 || undefined}>
       <h2 className="dawg-reveal-cat">{cat.title}</h2>
       {cat.winners.length ? (
         <>
           <div className="dawg-reveal-figs">
-            {cat.winners.map((p, k) => (
+            {stance.kind === 'stomp' ? (
+              <StompScene winner={cat.winners[0]} loser={stance.loser} className="dawg-reveal-stomp" />
+            ) : cat.winners.map((p, k) => stanceOf(p) === 'belt' ? (
+              <BeltFigure key={p.id} person={p} className="dawg-reveal-fig" style={{ '--d': `${k * 160}ms` } as CSSProperties} />
+            ) : stanceOf(p) === 'flag' ? (
+              <FlagFigure key={p.id} person={p} className="dawg-reveal-fig" style={{ '--d': `${k * 160}ms` } as CSSProperties} />
+            ) : (
               <Figure
                 key={p.id}
                 person={p}
@@ -599,16 +754,68 @@ function RaceBars({ standings, hideTop = 0 }: { standings: Standing[]; hideTop?:
   );
 }
 
+/** Award chips under the champion; the rest fold into "and N more" so the slide fits. */
+const MAX_WON = 5;
 function WonList({ result, people }: { result: DawgResult; people: DawgPerson[] }) {
   const ids = new Set(people.map(p => p.id));
   const won = result.categories.filter(c => c.kind === 'positive' && c.winners.some(w => ids.has(w.id)));
   if (!won.length) return null;
   return (
     <ul className="dawg-won">
-      {won.map((c, k) => (
+      {won.slice(0, MAX_WON).map((c, k) => (
         <li key={c.id} className="chip" style={{ '--d': `${1200 + k * 120}ms` } as CSSProperties}>{c.title}</li>
       ))}
+      {won.length > MAX_WON && (
+        <li className="chip" style={{ '--d': `${1200 + MAX_WON * 120}ms` } as CSSProperties}>and {won.length - MAX_WON} more</li>
+      )}
     </ul>
+  );
+}
+
+/** 3rd or 2nd place: who could it be? Clues land one by one under a shaking silhouette. */
+function PlaceScene({ place, standing, open, onOpen }: { place: number; standing: Standing[]; open: boolean; onOpen: () => void }) {
+  const [clues, setClues] = useState(0);
+  const first = standing[0];
+  const tie = standing.length > 1;
+  const clueText = [
+    tie ? `${standing.length} dawgs tied here` : `${pointsLabel(first.points)}`,
+    `${first.wins} ${first.wins === 1 ? 'award' : 'awards'} won`,
+  ];
+  useEffect(() => {
+    if (open) return;
+    const t = [
+      window.setTimeout(() => { setClues(1); sfx('tick'); }, 900),
+      window.setTimeout(() => { setClues(2); sfx('tickUrgent'); }, 1900),
+      window.setTimeout(onOpen, 3200),
+    ];
+    return () => t.forEach(window.clearTimeout);
+  }, [open, onOpen]);
+  useEffect(() => {
+    if (!open) return;
+    sfx('crash');
+    sfx('cheer', 0.4);
+    music.play('recap');
+    fireConfetti(false);
+  }, [open]);
+  return (
+    <div className="dawg-slide dawg-place" data-place={place} data-open={open || undefined}>
+      <span className="dawg-place-badge">{open ? `${ordinal(place)} place` : `In ${ordinal(place)} place…`}</span>
+      <div className="dawg-place-figs">
+        {standing.map((s, k) => (
+          <Figure key={s.person.id} person={s.person} pose={open ? (place === 2 ? 'flex' : 'cheer') : 'stand'} expression={place === 2 ? 'smug' : 'happy'} className="dawg-place-fig" style={{ '--d': `${k * 150}ms` } as CSSProperties} />
+        ))}
+      </div>
+      {open ? (
+        <>
+          <h2 className="dawg-h1 dawg-place-name">{joinNames(standing.map(s => s.person))}</h2>
+          <p className="dawg-sub">{pointsLabel(first.points)}, {first.wins} {first.wins === 1 ? 'award' : 'awards'} won</p>
+        </>
+      ) : (
+        <ul className="dawg-place-clues" aria-live="polite">
+          {clueText.slice(0, clues).map(c => <li key={c} className="chip">{c}</li>)}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -681,8 +888,6 @@ function ChampionScene({ result, people, skip, onDone, ownMusic }: { result: Daw
     if (beat === 'done') onDone();
   }, [beat, onDone, ownMusic]);
 
-  const champIds = new Set(champs.map(p => p.id));
-  const crowd = people.filter(p => !champIds.has(p.id)).slice(0, 14);
   const name = joinNames(champs);
 
   return (
@@ -700,13 +905,6 @@ function ChampionScene({ result, people, skip, onDone, ownMusic }: { result: Daw
       <div className="dawg-rays" aria-hidden />
       <div className="dawg-epic-flash" aria-hidden />
 
-      <ul className="dawg-epic-crowd" aria-hidden>
-        {crowd.map((p, k) => (
-          <li key={p.id} style={{ '--k': k, '--n': crowd.length } as CSSProperties}>
-            <Figure person={p} pose={k % 2 ? 'cheer' : 'point'} expression="happy" />
-          </li>
-        ))}
-      </ul>
 
       <div className="dawg-slide dawg-epic-main">
       <span className="dawg-champion-kicker"><Crown aria-hidden /> {champs.length > 1 ? 'Co-Dawgs of the Year' : 'Dawg of the Year'}</span>
