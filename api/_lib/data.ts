@@ -138,6 +138,8 @@ export async function gatherRoastInput(supabase: DB, idOrCode: string, options: 
         ? 'individual — finishing places (1st is best)'
         : format === 'matches'
           ? 'individual — 1v1 head-to-head matches (wins count)'
+          : format === 'rounds'
+            ? 'individual — several rounds; score is rounds won, team total is the sum'
           : `individual — score, higher is better${activity.unit ? ` (unit: ${activity.unit})` : ''}`;
 
     const base = { activity: activity.name, kind };

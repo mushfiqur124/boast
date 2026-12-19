@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Trophy, Trash2, Swords, Crown, Loader2, Play, ListChecks } from "lucide-react";
+import { Trophy, Trash2, Swords, Crown, Loader2, Play, ListChecks, Minus, Plus } from "lucide-react";
 import { ordinal, placementPoints } from "@/lib/activityFormat";
 import { hasSavedTriviaGame } from "./trivia/storageKeys";
 import { saveActivityResults, winLossTeamScores, type ScoreInsert, type ScoringRules } from "@/lib/teamScores";
@@ -237,10 +237,11 @@ const ScoreEntry = ({
   const scoreLabel = (participantId: string, score: number) => {
     if (format === 'placement') return `${ordinal(individualScores[participantId])} place`;
     if (format === 'matches') return `${score}W–${getLosses(participantId)}L`;
+    if (format === 'rounds') return `${score} ${score === 1 ? 'win' : 'wins'}`;
     return `${score} ${activity.unit || ''}`.trim();
   };
 
-  const totalLabel = format === 'placement' ? 'placement pts' : format === 'matches' ? 'wins' : activity.unit || '';
+  const totalLabel = format === 'placement' ? 'placement pts' : format === 'matches' || format === 'rounds' ? 'wins' : activity.unit || '';
 
   const participantName = (id: string) => participants.find(p => p.id === id)?.name || 'Unknown';
   const participantTeamName = (id: string) => {
@@ -266,7 +267,7 @@ const ScoreEntry = ({
 
     const summaries: TeamSummary[] = teams.map(team => {
       const teamParticipants = participants.filter(p =>
-        p.team_id === team.id && (format === 'score' || p.id in effectiveScores)
+        p.team_id === team.id && (format === 'score' || format === 'rounds' || p.id in effectiveScores)
       );
       const participantScores = teamParticipants.map(p => ({
         id: p.id,
@@ -429,7 +430,7 @@ const ScoreEntry = ({
         // Insert individual scores. individual_score is always higher-is-better;
         // value keeps the raw place (placement) or losses (matches) for display.
         for (const [participantId, score] of Object.entries(getEffectiveScores())) {
-          if (format === 'score' && !(score > 0)) continue;
+          if ((format === 'score' || format === 'rounds') && !(score > 0)) continue;
           const participant = participants.find(p => p.id === participantId);
           scoreInserts.push({
             activity_id: activity.id,
@@ -780,10 +781,20 @@ const ScoreEntry = ({
                 ) : (
                 <>
                 <div>
-                  <div className="eyebrow">{format === 'placement' ? 'Placement' : 'Scores'}</div>
+                  <div className="eyebrow">{format === 'placement' ? 'Placement' : format === 'rounds' ? 'Rounds' : 'Scores'}</div>
                   <h3 className="text-lg font-semibold tracking-tight">
-                    {format === 'placement' ? 'Finishing places' : 'Individual scores'}
+                    {format === 'placement' ? 'Finishing places' : format === 'rounds' ? 'Rounds won' : 'Individual scores'}
                   </h3>
+                  {format === 'rounds' && (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Tap + each time someone wins a round. Team total is everyone's wins added up.
+                    </p>
+                  )}
+                  {format === 'score' && (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Team total adds up every player's {activity.unit || 'score'}. Highest total wins.
+                    </p>
+                  )}
                   {format === 'placement' && (
                     <p className="mt-1 text-sm text-muted-foreground">
                       Enter each player's place (1 = first). Leave blank if they didn't play.
@@ -801,6 +812,28 @@ const ScoreEntry = ({
                         {teamParticipants.map(participant => (
                           <div key={participant.id} className="flex items-center gap-3">
                             <Label className="w-24 shrink-0 truncate text-sm font-normal text-muted-foreground">{participant.name}</Label>
+                            {format === 'rounds' ? (
+                              <div className="flex flex-1 items-center justify-end gap-2">
+                                <Button
+                                  type="button" variant="outline" size="icon" className="h-9 w-9"
+                                  aria-label={`Remove a win from ${participant.name}`}
+                                  disabled={!individualScores[participant.id]}
+                                  onClick={() => setIndividualScores(prev => ({ ...prev, [participant.id]: Math.max((prev[participant.id] || 0) - 1, 0) }))}
+                                >
+                                  <Minus className="h-4 w-4" />
+                                </Button>
+                                <span className="tabular w-8 text-center font-mono text-lg font-semibold text-foreground" aria-live="polite">
+                                  {individualScores[participant.id] || 0}
+                                </span>
+                                <Button
+                                  type="button" size="icon" className="h-9 w-9"
+                                  aria-label={`Add a win for ${participant.name}`}
+                                  onClick={() => setIndividualScores(prev => ({ ...prev, [participant.id]: (prev[participant.id] || 0) + 1 }))}
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            ) : (
                             <Input
                               type="number"
                               min={format === 'placement' ? 1 : undefined}
@@ -809,6 +842,7 @@ const ScoreEntry = ({
                               onChange={(e) => updateIndividualScore(participant.id, e.target.value)}
                               className="tabular flex-1 font-mono"
                             />
+                            )}
                           </div>
                         ))}
                       </CardContent>
@@ -902,7 +936,7 @@ const ScoreEntry = ({
                       score: effectiveScores[p.id] || 0,
                       team_name: teams.find(t => t.id === p.team_id)?.name || 'Unknown'
                     }))
-                    .filter(p => format === 'score' ? p.score > 0 : p.id in effectiveScores)
+                    .filter(p => format === 'score' || format === 'rounds' ? p.score > 0 : p.id in effectiveScores)
                     .sort((a, b) => b.score - a.score);
 
                   if (allParticipantsWithScores.length === 0) {

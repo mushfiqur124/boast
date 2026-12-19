@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Trophy, Users, User, Target, Star, Crown } from "lucide-react";
+import { ActivityIcon } from "./ActivityIcon";
 import { supabase } from "@/integrations/supabase/client";
 import AiTake from "@/components/AiTake";
 
@@ -16,6 +17,7 @@ interface Activity {
   id: string;
   name: string;
   type: string;
+  format?: string | null;
   completed: boolean;
   winner?: string;
 }
@@ -252,13 +254,7 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
             <div className="divide-y divide-border">
               {activities.map(activity => (
                 <div key={activity.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
-                    {activity.type === 'team' ? (
-                      <Users className="h-4 w-4 text-muted-foreground" />
-                    ) : (
-                      <User className="h-4 w-4 text-muted-foreground" />
-                    )}
-                  </div>
+                  <ActivityIcon name={activity.name} format={activity.format} type={activity.type} size="sm" className="mt-0.5" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate font-medium">{activity.name}</span>

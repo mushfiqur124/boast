@@ -248,7 +248,9 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
             ? `${ordinal(score.value || 0)}`
             : activity.format === 'matches'
               ? `${score.individual_score || 0}W–${score.value || 0}L`
-              : `${score.individual_score || 0}`,
+              : activity.format === 'rounds'
+                ? `${score.individual_score || 0} ${(score.individual_score || 0) === 1 ? 'win' : 'wins'}`
+                : `${score.individual_score || 0}`,
           rank: 0
         };
       }) || [];

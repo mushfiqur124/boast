@@ -2,13 +2,15 @@
 //   score     - each player enters a number, higher is better
 //   placement - each player gets a finishing place, 1 is best
 //   matches   - 1v1 matches between players on different teams; wins count
+//   rounds    - several rounds; each player's score is how many rounds they won
 //   trivia    - team activity hosted in-app; each team's value is questions answered correctly
-export type ActivityFormat = 'score' | 'placement' | 'matches' | 'trivia';
+export type ActivityFormat = 'score' | 'placement' | 'matches' | 'trivia' | 'rounds';
 
 export const formatLabel = (format?: string | null) =>
   format === 'placement' ? 'Placement'
     : format === 'matches' ? 'Head-to-head'
     : format === 'trivia' ? 'Trivia'
+    : format === 'rounds' ? 'Rounds won'
     : 'Score';
 
 export const ordinal = (n: number) => {

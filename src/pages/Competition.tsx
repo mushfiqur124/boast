@@ -218,7 +218,7 @@ const Competition = () => {
               <TabsTrigger value="activities" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Swords className="hidden h-4 w-4 sm:block" />Activities</TabsTrigger>
               <TabsTrigger value="scoring" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><SlidersHorizontal className="hidden h-4 w-4 sm:block" />Scoring</TabsTrigger>
               <TabsTrigger value="dashboard" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><BarChart3 className="hidden h-4 w-4 sm:block" />Standings</TabsTrigger>
-              <TabsTrigger value="ai" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Sparkles className="hidden h-4 w-4 sm:block" />AI</TabsTrigger>
+              <TabsTrigger value="ai" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Sparkles className="hidden h-4 w-4 sm:block" />KD</TabsTrigger>
               <TabsTrigger value="settings" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm" aria-label="Settings"><Settings className="h-4 w-4" /><span className="hidden sm:inline">Settings</span></TabsTrigger>
             </TabsList>
           </div>

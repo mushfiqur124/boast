@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Plus, Trophy, Users, User, Edit, Trash2, AlertTriangle, Check, Crown } from "lucide-react";
+import { ActivityIcon } from "./ActivityIcon";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import ScoreEntry from './ScoreEntry';
@@ -156,7 +157,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
     { name: 'Grip Test', type: 'individual', unit: 'number' },
     { name: 'Arm Wrestle', type: 'individual', unit: '', format: 'matches' },
     { name: 'Kahoot Trivia', type: 'team', unit: '', format: 'trivia' },
-    { name: 'Wikipedia Race', type: 'team', unit: '' },
+    { name: 'Wikipedia Race', type: 'individual', unit: '', format: 'rounds' },
     { name: 'Tapple', type: 'individual', unit: '', format: 'placement' },
     { name: 'Blind Soda Taste Test', type: 'individual', unit: 'correct' },
     { name: 'Pool', type: 'team', unit: '' },
@@ -315,6 +316,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                       <SelectItem value="score">Score (higher is better)</SelectItem>
                       <SelectItem value="placement">Placement (1st, 2nd, 3rd...)</SelectItem>
                       <SelectItem value="matches">Head-to-head matches</SelectItem>
+                      <SelectItem value="rounds">Rounds won (tally wins per player)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -347,6 +349,9 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                     onChange={(e) => setNewActivity({ ...newActivity, unit: e.target.value })}
                     placeholder="e.g., seconds, count, points"
                   />
+                  <p className="text-xs text-muted-foreground">
+                    Each team's total adds up every player's score (e.g. all push-up reps or plank seconds). Highest total wins.
+                  </p>
                 </div>
               )}
             </div>
@@ -376,11 +381,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                   onClick={() => addPresetActivity(preset)}
                   className="group flex items-center gap-2.5 rounded-lg border border-border bg-surface-2 px-3 py-2.5 text-left text-sm font-medium transition-colors hover:bg-accent hover:border-muted-foreground/30 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {preset.type === 'team' ? (
-                    <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  ) : (
-                    <User className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  )}
+                  <ActivityIcon name={preset.name} format={preset.format} type={preset.type} size="sm" className="h-7 w-7" />
                   <span className="truncate">{preset.name}</span>
                   <Plus className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
                 </button>
@@ -405,13 +406,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
               className="surface flex flex-col gap-3 p-4 transition-colors hover:border-muted-foreground/30 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex min-w-0 items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
-                  {activity.type === 'team' ? (
-                    <Users className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <User className="h-4 w-4 text-muted-foreground" />
-                  )}
-                </div>
+                <ActivityIcon name={activity.name} format={activity.format} type={activity.type} />
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold tracking-tight">{activity.name}</h3>

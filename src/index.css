@@ -85,7 +85,7 @@ All colors MUST be HSL.
     --secondary-foreground: 0 0% 100%;
 
     --muted: 264 45% 31%;
-    --muted-foreground: 262 45% 84%;
+    --muted-foreground: 0 0% 100%;
 
     --accent: 264 48% 35%;
     --accent-foreground: 0 0% 100%;
@@ -409,3 +409,13 @@ All colors MUST be HSL.
 [data-theme="party"] button.bg-popover {
   color: hsl(var(--card-foreground));
 }
+
+/* Party icons: chunky strokes, solid Kahoot-colour activity tiles, gold crowns. */
+[data-theme="party"] svg.lucide { stroke-width: 2.5; }
+[data-theme="party"] .activity-tile { border: 0; color: #fff; box-shadow: 0 3px 0 rgb(0 0 0 / 0.28); }
+[data-theme="party"] .activity-tile[data-tone="red"] { background: #e21b3c; }
+[data-theme="party"] .activity-tile[data-tone="blue"] { background: #1368ce; }
+[data-theme="party"] .activity-tile[data-tone="yellow"] { background: #d89e00; }
+[data-theme="party"] .activity-tile[data-tone="green"] { background: #26890c; }
+[data-theme="party"] .activity-tile svg { stroke-width: 2.75; }
+[data-theme="party"] svg.lucide-crown { fill: #ffb81c; color: #a36b00; }
