@@ -1,4 +1,5 @@
 // End-of-game podium: a drumroll, then 3rd, 2nd and 1st rise in turn, then confetti.
+import { sfx } from '@/lib/sound';
 import { useEffect, useRef, useState } from 'react';
 import { Crown } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -60,12 +61,15 @@ export default function Podium({ entries, onDone, instant = false }: { entries: 
       onDone?.();
       return;
     }
+    sfx('drumroll');
     timers.current = [
-      window.setTimeout(() => reveal(1), PODIUM_TIMING.third),
-      window.setTimeout(() => reveal(2), PODIUM_TIMING.second),
+      window.setTimeout(() => { reveal(1); sfx('pop'); }, PODIUM_TIMING.third),
+      window.setTimeout(() => { reveal(2); sfx('pop'); }, PODIUM_TIMING.second),
       window.setTimeout(() => {
         reveal(3);
         fireConfetti(true);
+        sfx('fanfare');
+        sfx('cheer', 0.3);
       }, PODIUM_TIMING.first),
       window.setTimeout(() => {
         setDone(true);

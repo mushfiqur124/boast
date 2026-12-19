@@ -1,4 +1,5 @@
 import React from 'react';
+import { SoundToggle } from '@/components/SoundToggle';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -73,6 +74,7 @@ export function Shell({
               )}
               <div className="flex flex-1 items-center justify-end gap-1">
                 {actions}
+                <SoundToggle />
                 <DialogPrimitive.Close asChild>
                   <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Close trivia (game is kept)">
                     <X />

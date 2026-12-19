@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { sfx } from '@/lib/sound';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Trophy, Crown, Star, Medal } from "lucide-react";
@@ -87,11 +88,14 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
 
   useEffect(() => {
     // 3, 2, 1, then the winner floods the screen
-    const ticks = [setTimeout(() => setCount(2), 1000), setTimeout(() => setCount(1), 2000)];
+    sfx('tickUrgent');
+    const ticks = [setTimeout(() => { setCount(2); sfx('tickUrgent'); }, 1000), setTimeout(() => { setCount(1); sfx('tickUrgent'); }, 2000)];
     const drumrollTimer = setTimeout(() => {
       setDrumRolling(false);
       setShowWinner(true);
       triggerWinnerConfetti();
+      sfx('fanfare');
+      sfx('cheer', 0.4);
     }, 3000);
 
     return () => { clearTimeout(drumrollTimer); ticks.forEach(clearTimeout); };

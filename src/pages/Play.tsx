@@ -1,6 +1,8 @@
 // Player view for live trivia: open the shared link, pick your name, answer on your phone.
 // Players signed in to the player site (/p/<CODE>) skip the picker: their seat is claimed
 // automatically with their session. PlayerHome also embeds this page (onHome).
+import { SoundToggle } from '@/components/SoundToggle';
+import { sfx } from '@/lib/sound';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Crown, Loader2, X } from 'lucide-react';
@@ -294,6 +296,14 @@ const PlayGame = ({ onHome }: { onHome?: () => void }) => {
   useEffect(() => {
     if (session?.status === 'reveal' || session?.status === 'finished') pulsePartyBackground();
   }, [session?.status, index]);
+  // A ding or a buzzer when the answer is shown (phones are muted unless the player opts in).
+  useEffect(() => {
+    if (session?.status !== 'reveal') return;
+    const mine = myChoice?.index === index && myChoice.qid === qid ? myChoice.choice : null;
+    if (mine === null) return;
+    sfx(mine === session.correct ? 'correct' : 'wrong');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reveal
+  }, [session?.status, index, qid]);
 
   // Finale: a phone that watched the game end gets a drumroll, then its place.
   const prevStatus = useRef<string | undefined>(undefined);
@@ -540,6 +550,7 @@ const PlayGame = ({ onHome }: { onHome?: () => void }) => {
         <p className="truncate text-xs text-muted-foreground">{myTeam?.name}</p>
       </div>
       <div className="flex items-center gap-3">
+        <SoundToggle />
         {onHome && (
           <button type="button" onClick={onHome} className="text-xs font-medium text-muted-foreground hover:text-foreground" data-testid="play-home">
             Scoreboard
@@ -665,7 +676,7 @@ const PlayGame = ({ onHome }: { onHome?: () => void }) => {
           data-result={answeredThis === null ? 'none' : right ? 'correct' : 'wrong'}
           className={cn(
             'flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center text-white',
-            answeredThis === null ? 'bg-[#4b4f63]' : right ? 'bg-[#26890c]' : 'bg-[#e21b3c]',
+            answeredThis === null ? 'bg-[hsl(var(--surface-ink-2))]' : right ? 'bg-[hsl(var(--k-green))]' : 'bg-[hsl(var(--k-red))]',
           )}
         >
           <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/20">

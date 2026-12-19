@@ -1,5 +1,6 @@
 // Host screen for live (Kahoot-style) trivia. This browser drives the session row;
 // players' phones follow it over Supabase Realtime and answer through an RPC.
+import { music, sfx } from '@/lib/sound';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Crown, Flag, Loader2, Play, RotateCcw, Share2, SkipForward, Smartphone, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -229,6 +230,15 @@ const LiveTriviaHost = ({
     if (status === 'finished' && !sawLive.current) setFinaleDone(true);
   }, [status, index]);
 
+  // Game-show music per phase; a sting when the answer is revealed.
+  useEffect(() => {
+    if (status === 'lobby') music.play('lobby');
+    else if (status === 'question') music.play('question');
+    else if (status === 'reveal') { music.stop(0.2); sfx('sting'); }
+    else music.stop();
+  }, [status, index]);
+  useEffect(() => () => music.stop(), []);
+
   // Timer tick while a question is live.
   useEffect(() => {
     if (status !== 'question') return;
@@ -348,6 +358,14 @@ const LiveTriviaHost = ({
   // Auto-reveal when everyone has answered or the clock (plus grace) runs out.
   const left = session && status === 'question' ? msLeft(session, clockOffset) : 0;
   const everyoneIn = playerIds.length > 0 && current.length >= playerIds.length;
+  const secLeft = status === 'question' ? Math.ceil(left / 1000) : 0;
+  const lastTick = useRef(0);
+  useEffect(() => {
+    if (status !== 'question' || secLeft <= 0 || secLeft > 5 || lastTick.current === secLeft) return;
+    lastTick.current = secLeft;
+    sfx('tickUrgent');
+  }, [status, secLeft]);
+  useEffect(() => { lastTick.current = 0; }, [index]);
   useEffect(() => {
     if (status !== 'question' || busy || !session?.question_started_at) return;
     const deadline = new Date(session.question_started_at).getTime() + session.duration_ms + LATE_GRACE_MS;

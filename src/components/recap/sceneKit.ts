@@ -1,4 +1,5 @@
 // Shared types and the play context scenes use to choreograph actors, props and overlays.
+import { sfx, sfxForWord } from '@/lib/sound';
 import type { FC, ReactNode } from 'react';
 import { fireConfetti } from '@/components/trivia/podiumFx';
 import type { AvatarRigHandle } from '@/components/avatar/AvatarRig';
@@ -199,6 +200,8 @@ export function createPlayCtx(d: Director, script: RecapScript, specs: ActorSpec
       impactSeen.add(id);
       d.init(el, { o: 0, sx: 0.2, sy: 0.2 });
     }
+    // Each word lands with its own sound (an effect cue: skipped when jumping to the end).
+    d.cue(at, () => sfxForWord(el.textContent), true);
     d.keys(el, [{ o: 1, sx: 1.25, sy: 1.25 }, { sx: 0.95, sy: 0.95 }, { sx: 1, sy: 1 }], at, 260, { easing: EASE.out, offsets: [0.45, 0.75] });
     d.keys(el, [{ sx: 1.06, sy: 1.06 }, { sx: 1, sy: 1 }], at + 260, Math.max(1, hold - 260), { easing: EASE.inOut });
     d.to(el, { o: 0, sx: 1.4, sy: 1.4 }, at + hold, 180, EASE.in);
@@ -264,6 +267,7 @@ export function createPlayCtx(d: Director, script: RecapScript, specs: ActorSpec
       }
       frames.push({ x: 0, y: 0, r: 0 });
       d.keys(refs.shake, frames, at, dur, { easing: EASE.linear });
+      if (mag >= 10) d.cue(at, () => sfx('thud'), true);
     },
     flash: (at, color = '#ffffff') => {
       d.prop(refs.flash, [{ opacity: 0, backgroundColor: color }, { opacity: 0.85, backgroundColor: color, offset: 0.2 }, { opacity: 0, backgroundColor: color }], at, 100, EASE.linear);
@@ -271,7 +275,7 @@ export function createPlayCtx(d: Director, script: RecapScript, specs: ActorSpec
     cam: (at, dur, to, ease = EASE.inOut) => {
       d.to(refs.cam, { sx: to.s ?? 1, sy: to.s ?? 1, x: -(to.x ?? 0) * (to.s ?? 1), y: -(to.y ?? 0) * (to.s ?? 1) }, at, dur, ease);
     },
-    confetti: (at, big = true) => d.cue(at, () => fireConfetti(big), true),
+    confetti: (at, big = true) => d.cue(at, () => { fireConfetti(big); sfx('cheer'); }, true),
     slowmo: (from, to, rate) => d.slowmo(from, to, rate),
     show: (el, at, dur = 120) => d.to(prep(el), { o: 1 }, at, dur, EASE.out),
     hide: (el, at, dur = 120) => d.to(prep(el), { o: 0 }, at, dur, EASE.out),

@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { pulsePartyBackground } from '@/components/theme/themeConfig';
 import { X } from 'lucide-react';
+import { SoundToggle } from '@/components/SoundToggle';
+import { music, sfx } from '@/lib/sound';
 import { Avatar } from '@/components/avatar/Avatar';
 import { cn } from '@/lib/utils';
 import { parseRecapScript } from './buildRecap';
@@ -125,6 +127,18 @@ export function RecapPlayer({ script, caption, live = false, startAtResult = fal
   const text = caption?.trim() || fallback;
 
   useEffect(ensureDisplayFont, []);
+  // Slapstick shuffle under the scene, a whoosh as the plates slide in; the card lands with a sting.
+  useEffect(() => {
+    if (startAtResult) return;
+    sfx('whoosh');
+    music.play('recap');
+    return () => music.stopIf('recap');
+  }, [run, startAtResult]);
+  useEffect(() => {
+    if (!cardOpen || startAtResult) return;
+    music.stopIf('recap');
+    sfx('sting');
+  }, [cardOpen, startAtResult]);
   useEffect(() => {
     // Keep the page behind from scrolling.
     const prev = document.body.style.overflow;
@@ -217,6 +231,7 @@ export function RecapPlayer({ script, caption, live = false, startAtResult = fal
                 {cardOpen ? 'Scene' : 'Result'}
               </button>
             )}
+            <SoundToggle className="border-[2.5px] border-[hsl(var(--surface-ink))] shadow-[0_3px_0_hsl(var(--surface-ink))]" />
             <button type="button" aria-label="Close recap" onClick={e => { e.stopPropagation(); onClose(); }} className={cn(pill, pillTone.ink, 'px-0')}>
               <X className="h-5 w-5" strokeWidth={3} aria-hidden />
             </button>
