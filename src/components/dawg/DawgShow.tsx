@@ -337,8 +337,8 @@ function weightNote(w: number) {
 }
 
 function Reveal({ cat, n }: { cat: CategoryResult; n: number }) {
-  const top = cat.ranking.slice(0, 5);
-  const max = Math.max(1, ...top.map(x => x.votes));
+  // Only the top three and each person's vote count; never who voted for whom.
+  const top = cat.ranking.filter(x => x.rank <= 3).slice(0, 4);
   const bad = cat.weight < 0;
   return (
     <div className="dawg-slide dawg-reveal" data-tone={TONES[n % 4]}>
@@ -358,21 +358,66 @@ function Reveal({ cat, n }: { cat: CategoryResult; n: number }) {
             ))}
           </div>
           <p className="dawg-reveal-name">{joinNames(cat.winners)}</p>
-          <ol className="dawg-bars" aria-label="Votes">
-            {top.map((x, k) => (
-              <li key={x.person.id} className="dawg-bar" data-first={x.rank === 1 || undefined} style={{ '--w': `${(x.votes / max) * 100}%`, '--d': `${500 + k * 120}ms` } as CSSProperties}>
-                <Face person={x.person} size={40} />
-                <span className="dawg-bar-name">{x.person.name}</span>
-                <span className="dawg-bar-track"><span className="dawg-bar-fill" /></span>
-                <span className="dawg-bar-value tabular">{x.votes}</span>
-              </li>
-            ))}
-          </ol>
+          <div className="dawg-reveal-detail">
+            <ol className="dawg-top3" aria-label="Top three">
+              {top.map((x, k) => (
+                <li key={x.person.id} className="dawg-top3-row" data-rank={x.rank} style={{ '--d': `${600 + k * 140}ms` } as CSSProperties}>
+                  <span className="dawg-top3-rank tabular">{ordinal(x.rank)}</span>
+                  <Face person={x.person} size={44} />
+                  <span className="dawg-bar-name">{x.person.name}</span>
+                  <span className="dawg-top3-votes tabular">{votesLabel(x.votes)}</span>
+                </li>
+              ))}
+            </ol>
+            <VotePie cat={cat} />
+          </div>
         </>
       ) : (
         <p className="dawg-sub">No votes in this one.</p>
       )}
     </div>
+  );
+}
+
+const SLICES = 8;
+
+/** Share of the vote per person as a pie, with a legend of names and counts. */
+function VotePie({ cat }: { cat: CategoryResult }) {
+  const total = cat.ranking.reduce((t, x) => t + x.votes, 0);
+  if (!total) return null;
+  // Past seven people, the rest share one "Everyone else" slice.
+  const main = cat.ranking.slice(0, SLICES - 1);
+  const rest = cat.ranking.slice(SLICES - 1).reduce((t, x) => t + x.votes, 0);
+  const parts = [...main.map(x => ({ key: x.person.id, label: x.person.name, votes: x.votes })), ...(rest ? [{ key: 'rest', label: 'Everyone else', votes: rest }] : [])];
+  const R = 50;
+  let a0 = -Math.PI / 2;
+  const paths = parts.map((p, k) => {
+    const frac = p.votes / total;
+    const a1 = a0 + frac * Math.PI * 2;
+    const d =
+      frac >= 0.9999
+        ? `M ${R} 0 A ${R} ${R} 0 1 1 ${R - 0.01} 0 Z`
+        : `M ${R} ${R} L ${R + R * Math.cos(a0)} ${R + R * Math.sin(a0)} A ${R} ${R} 0 ${frac > 0.5 ? 1 : 0} 1 ${R + R * Math.cos(a1)} ${R + R * Math.sin(a1)} Z`;
+    a0 = a1;
+    return <path key={p.key} d={d} className="dawg-pie-slice" data-slice={k % SLICES} style={{ '--d': `${700 + k * 90}ms` } as CSSProperties} />;
+  });
+  return (
+    <figure className="dawg-pie">
+      <svg viewBox="-2 -2 104 104" className="dawg-pie-svg" role="img" aria-label={`Vote share: ${parts.map(p => `${p.label} ${p.votes}`).join(', ')}`}>
+        {paths}
+      </svg>
+      <figcaption>
+        <ul className="dawg-pie-legend">
+          {parts.map((p, k) => (
+            <li key={p.key} style={{ '--d': `${800 + k * 70}ms` } as CSSProperties}>
+              <span className="dawg-pie-dot" data-slice={k % SLICES} aria-hidden />
+              <span className="dawg-pie-name">{p.label}</span>
+              <span className="tabular">{p.votes}</span>
+            </li>
+          ))}
+        </ul>
+      </figcaption>
+    </figure>
   );
 }
 
