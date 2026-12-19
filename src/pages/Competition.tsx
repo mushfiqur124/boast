@@ -244,7 +244,7 @@ const Competition = () => {
               type="single"
               value={aiView}
               onValueChange={v => v && setAiView(v as 'analyst' | 'roast')}
-              className="segmented grid h-11 w-full grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 sm:inline-grid sm:w-auto"
+              className="segmented grid w-full grid-cols-2 gap-1.5 rounded-[1.125rem] border border-border bg-card p-1.5 pb-2 sm:inline-grid sm:w-auto"
               aria-label="AI tools"
             >
               {([
@@ -254,7 +254,7 @@ const Competition = () => {
                 <ToggleGroupItem
                   key={o.value}
                   value={o.value}
-                  className="segmented-item h-9 rounded-lg px-6 text-sm font-semibold text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                  className="segmented-item h-9 rounded-xl px-7 text-sm font-semibold text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                 >
                   {o.label}
                 </ToggleGroupItem>
