@@ -21,8 +21,8 @@ All colors MUST be HSL.
     --popover: 0 0% 100%;
     --popover-foreground: 240 10% 6%;
 
-    /* Deep lime accent: readable as text on white, white text on it */
-    --primary: 86 78% 32%;
+    /* Ultramarine violet accent: readable as text on white, white text on it */
+    --primary: 250 72% 56%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 240 5% 95%;
@@ -39,7 +39,7 @@ All colors MUST be HSL.
 
     --border: 240 6% 90%;
     --input: 240 6% 87%;
-    --ring: 86 78% 32%;
+    --ring: 250 72% 56%;
 
     --radius: 0.75rem;
 
@@ -53,12 +53,12 @@ All colors MUST be HSL.
 
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 240 10% 6%;
-    --sidebar-primary: 86 78% 32%;
+    --sidebar-primary: 250 72% 56%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 240 5% 95%;
     --sidebar-accent-foreground: 240 10% 6%;
     --sidebar-border: 240 6% 90%;
-    --sidebar-ring: 86 78% 32%;
+    --sidebar-ring: 250 72% 56%;
   }
 }
 
