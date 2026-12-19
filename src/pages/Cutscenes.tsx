@@ -4,12 +4,13 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Play } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { RecapPlayer } from '@/components/recap/RecapPlayer';
+import { FinalBattlePlayer } from '@/components/recap/FinalBattlePlayer';
 import { cannedCaption } from '@/components/recap/captions';
 import { SCENE_IDS, type SceneId } from '@/components/recap/captionFacts';
 import { showcaseScript, type BattleTeam } from '@/components/recap/finalBattle';
 
 const LABELS: Record<SceneId, string> = {
-  battle: 'Final battle (Dawg Olympics ending)',
+  battle: 'Final battle: anime duels, then the war (Dawg Olympics ending)',
   brawl: 'Bar brawl',
   slap: 'Slap fight',
   armwrestle: 'Arm wrestle',
@@ -63,7 +64,8 @@ export default function Cutscenes() {
           </ul>
         )}
       </div>
-      {script && <RecapPlayer key={playing} script={script} caption={cannedCaption(script, 1)} onClose={() => setPlaying(null)} />}
+      {script && playing === 'battle' && <FinalBattlePlayer script={script} onClose={() => setPlaying(null)} />}
+      {script && playing !== 'battle' && <RecapPlayer key={playing} script={script} caption={cannedCaption(script, 1)} onClose={() => setPlaying(null)} />}
     </div>
   );
 }

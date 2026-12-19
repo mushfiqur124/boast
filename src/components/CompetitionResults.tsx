@@ -16,8 +16,7 @@ import { ChampionStage, RunnersUp, type RunnerUpTeam } from '@/components/celebr
 import { MvpSpotlight } from '@/components/celebration/MvpSpotlight';
 import { planCelebration, prefersReducedMotion } from '@/components/celebration/plan';
 import '@/celebration.css';
-import { RecapPlayer } from '@/components/recap/RecapPlayer';
-import { cannedCaption } from '@/components/recap/captions';
+import { FinalBattlePlayer } from '@/components/recap/FinalBattlePlayer';
 import { finalBattleScript } from '@/components/recap/finalBattle';
 import { Swords } from 'lucide-react';
 import type { Json } from '@/integrations/supabase/types';
@@ -399,7 +398,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
 
   return (
     <div className="min-h-screen page-bg px-4 py-10 sm:px-6">
-      {battleOpen && battleScript && <RecapPlayer script={battleScript} caption={cannedCaption(battleScript)} onClose={closeBattle} />}
+      {battleOpen && battleScript && <FinalBattlePlayer script={battleScript} onClose={closeBattle} />}
       <div className="mx-auto max-w-5xl space-y-6">
         {/* Winner announcement: a countdown, then the champion on a solid slab */}
         <div className="py-6 sm:py-10">
