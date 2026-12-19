@@ -197,18 +197,23 @@ const Index = () => {
           </div>
 
           {/* Right: hero illustration */}
-          <div className="flex justify-center lg:justify-end">
-            <div className="relative">
-            <img
-              src="/landing-page-image.png"
-              alt="Friends celebrating on a podium with a trophy"
-              className="h-auto w-64 drop-shadow-lg transition-transform duration-300 hover:scale-105 md:w-80 lg:w-96"
-            />
-            <div className="surface absolute bottom-10 -left-10 hidden items-center gap-3 whitespace-nowrap px-4 py-3 shadow-2xl shadow-black/10 sm:flex">
-              <Swords className="h-4 w-4 text-primary" />
-              <span className="text-sm"><span className="font-medium">Nikhil</span> <span className="text-muted-foreground">def.</span> <span className="text-muted-foreground">Kostov</span></span>
-              <span className="eyebrow">Arm wrestle</span>
-            </div>
+          <div className="relative flex justify-center lg:justify-end">
+            <div className="relative w-72 sm:w-80 lg:w-[26rem]">
+              {/* soft backdrop so the figure sits in the page */}
+              <div aria-hidden className="absolute inset-x-[-15%] top-[12%] bottom-[8%] -z-10 rounded-full bg-[radial-gradient(closest-side,hsl(var(--primary)/0.10),transparent)]" />
+              <img
+                src="/landing-page-image.png"
+                alt="Friends celebrating on a podium with a trophy"
+                className="relative h-auto w-full select-none"
+                draggable={false}
+              />
+              {/* ground shadow */}
+              <div aria-hidden className="absolute -bottom-3 left-[8%] right-[4%] -z-10 h-8 rounded-[100%] bg-foreground/10 blur-xl" />
+              <div className="surface absolute top-[16%] -left-6 hidden items-center gap-3 whitespace-nowrap px-4 py-3 shadow-xl shadow-black/[0.06] sm:flex lg:-left-32">
+                <Swords className="h-4 w-4 text-primary" />
+                <span className="text-sm"><span className="font-medium">Nikhil</span> <span className="text-muted-foreground">def.</span> <span className="text-muted-foreground">Kostov</span></span>
+                <span className="eyebrow">Arm wrestle</span>
+              </div>
             </div>
           </div>
         </div>
