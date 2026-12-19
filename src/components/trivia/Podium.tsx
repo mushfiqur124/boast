@@ -1,0 +1,114 @@
+// End-of-game podium: a drumroll, then 3rd, 2nd and 1st rise in turn, then confetti.
+import { useEffect, useState } from 'react';
+import { Crown } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { PODIUM_TIMING, fireConfetti } from './podiumFx';
+
+export interface PodiumEntry {
+  id: string;
+  name: string;
+  team?: string;
+  points: number;
+  correct: number;
+  rank: number;
+}
+
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const PLACE = {
+  1: { height: 'h-44 sm:h-60', block: 'bg-[#ffb81c] text-[#3b2600]', edge: 'shadow-[0_6px_0_#a36b00]', label: '1st' },
+  2: { height: 'h-32 sm:h-44', block: 'bg-[#c9cbe0] text-[#24263a]', edge: 'shadow-[0_6px_0_#7d8099]', label: '2nd' },
+  3: { height: 'h-24 sm:h-32', block: 'bg-[#e0915a] text-[#3a1b06]', edge: 'shadow-[0_6px_0_#9a5527]', label: '3rd' },
+} as const;
+
+export default function Podium({ entries, onDone, instant = false }: { entries: PodiumEntry[]; onDone?: () => void; instant?: boolean }) {
+  const still = instant || prefersReducedMotion();
+  const [shown, setShown] = useState<number>(() => (still ? 3 : 0));
+  const [done, setDone] = useState(still);
+
+  useEffect(() => {
+    if (still) {
+      onDone?.();
+      return;
+    }
+    const timers = [
+      window.setTimeout(() => setShown(1), PODIUM_TIMING.third),
+      window.setTimeout(() => setShown(2), PODIUM_TIMING.second),
+      window.setTimeout(() => {
+        setShown(3);
+        fireConfetti(true);
+      }, PODIUM_TIMING.first),
+      window.setTimeout(() => {
+        setDone(true);
+        onDone?.();
+      }, PODIUM_TIMING.done),
+    ];
+    return () => timers.forEach(window.clearTimeout);
+    // Runs once per mount: the show is a one-off.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const skip = () => {
+    if (done) return;
+    setShown(3);
+    setDone(true);
+    fireConfetti(false);
+    onDone?.();
+  };
+
+  // Columns left to right: 2nd, 1st, 3rd. Index into entries by place.
+  const columns = [
+    { place: 2 as const, entry: entries[1], step: 2 },
+    { place: 1 as const, entry: entries[0], step: 3 },
+    { place: 3 as const, entry: entries[2], step: 1 },
+  ];
+
+  return (
+    <div className="relative select-none" onClick={skip} role="presentation">
+      <p
+        className={cn(
+          'text-center text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground transition-opacity duration-500',
+          shown === 3 ? 'opacity-0' : 'animate-drumroll',
+        )}
+        aria-live="polite"
+      >
+        {shown === 0 ? 'And the podium is...' : shown < 3 ? 'Drumroll...' : '\u00a0'}
+      </p>
+      <div className="mx-auto mt-6 grid max-w-2xl grid-cols-3 items-end gap-2 sm:gap-4" data-testid="podium">
+        {columns.map(({ place, entry, step }) => {
+          const visible = !!entry && shown >= step;
+          const p = PLACE[place];
+          return (
+            <div key={place} className="flex flex-col items-center justify-end">
+              {entry && (
+                <div
+                  className={cn('mb-3 flex min-w-0 max-w-full flex-col items-center text-center', visible ? (still ? '' : 'animate-podium-pop') : 'invisible')}
+                  data-testid={`podium-${place}`}
+                >
+                  {place === 1 && <Crown className={cn('mb-1 h-8 w-8 text-[#ffb81c] sm:h-10 sm:w-10', !still && 'animate-crown-drop')} />}
+                  <span className="max-w-full truncate text-lg font-extrabold tracking-tight sm:text-2xl">{entry.name}</span>
+                  {entry.team && <span className="max-w-full truncate text-xs text-muted-foreground">{entry.team}</span>}
+                  <span className="tabular mt-1 font-mono text-sm font-semibold sm:text-base">{entry.points.toLocaleString()}</span>
+                  <span className="text-[11px] text-muted-foreground">{entry.correct} correct</span>
+                </div>
+              )}
+              <div
+                className={cn(
+                  'flex w-full origin-bottom flex-col items-center justify-start rounded-t-xl pt-3',
+                  p.height,
+                  p.block,
+                  p.edge,
+                  entry ? (visible ? (still ? '' : 'animate-podium-rise') : 'scale-y-0') : 'opacity-25',
+                )}
+              >
+                <span className="font-mono text-3xl font-black sm:text-5xl">{entry ? entry.rank : place}</span>
+                <span className="text-[11px] font-bold uppercase tracking-widest opacity-70">{p.label}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {!done && <p className="mt-4 text-center text-[11px] text-muted-foreground">Click to skip</p>}
+    </div>
+  );
+}

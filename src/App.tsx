@@ -8,6 +8,7 @@ import Index from "./pages/Index";
 import Competition from "./pages/Competition";
 import ViewOnly from "./pages/ViewOnly";
 import NotFound from "./pages/NotFound";
+import Play from "./pages/Play";
 
 const queryClient = new QueryClient();
 
@@ -21,6 +22,7 @@ const App = () => (
           <Route path="/" element={<Index />} />
           <Route path="/competition/:code" element={<Competition />} />
           <Route path="/view/:code" element={<ViewOnly />} />
+          <Route path="/play/:code" element={<Play />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

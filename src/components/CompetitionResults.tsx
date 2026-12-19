@@ -357,7 +357,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
+      <div className="flex min-h-screen items-center justify-center page-bg">
         <div className="text-center">
           <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-2 border-border border-t-primary"></div>
           <p className="text-sm text-muted-foreground">Loading results...</p>
@@ -367,7 +367,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
   }
 
   return (
-    <div className="min-h-screen bg-background px-4 py-10 sm:px-6">
+    <div className="min-h-screen page-bg px-4 py-10 sm:px-6">
       <div className="mx-auto max-w-5xl space-y-6">
         {/* Winner Announcement */}
         <div className="py-8 text-center sm:py-12">

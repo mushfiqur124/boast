@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Copy, Share2, Trophy, AlertCircle, Eye, Flag, Users, Swords, SlidersHorizontal, BarChart3, Sparkles } from "lucide-react";
+import { Copy, Share2, Trophy, AlertCircle, Eye, Flag, Users, Swords, SlidersHorizontal, BarChart3, Sparkles, Settings } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,6 +14,9 @@ import CompetitionResults from '@/components/CompetitionResults';
 import Roast from '@/components/Roast';
 import AnalystChat from '@/components/AnalystChat';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import CompetitionSettings from '@/components/CompetitionSettings';
+import { CompetitionTheme } from '@/components/theme/theme';
+import { isThemeId } from '@/components/theme/themeConfig';
 
 const Competition = () => {
   const { code } = useParams();
@@ -127,11 +130,17 @@ const Competition = () => {
 
   // Show results screen if competition is ended
   if (competition?.status === 'ended') {
-    return <CompetitionResults competitionCode={code} competitionId={competition.id} />;
+    return (
+      <>
+        <CompetitionTheme theme={competition.theme} />
+        <CompetitionResults competitionCode={code} competitionId={competition.id} />
+      </>
+    );
   }
 
   return (
     <div className="min-h-screen">
+      <CompetitionTheme theme={competition.theme} />
       {/* End Competition Modal */}
       <Dialog open={showEndModal} onOpenChange={setShowEndModal}>
         <DialogContent className="sm:max-w-md">
@@ -204,12 +213,13 @@ const Competition = () => {
       <div className="container mx-auto px-4 py-6">
         <Tabs defaultValue="draft" className="w-full">
           <div className="sticky top-0 z-40 -mx-4 mb-8 bg-background/80 px-4 py-3 backdrop-blur-xl">
-            <TabsList className="grid w-full grid-cols-5 sm:inline-grid sm:w-auto">
+            <TabsList className="grid w-full grid-cols-6 sm:inline-grid sm:w-auto">
               <TabsTrigger value="draft" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Users className="hidden h-4 w-4 sm:block" />Draft</TabsTrigger>
               <TabsTrigger value="activities" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Swords className="hidden h-4 w-4 sm:block" />Activities</TabsTrigger>
               <TabsTrigger value="scoring" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><SlidersHorizontal className="hidden h-4 w-4 sm:block" />Scoring</TabsTrigger>
               <TabsTrigger value="dashboard" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><BarChart3 className="hidden h-4 w-4 sm:block" />Standings</TabsTrigger>
               <TabsTrigger value="ai" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Sparkles className="hidden h-4 w-4 sm:block" />AI</TabsTrigger>
+              <TabsTrigger value="settings" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm" aria-label="Settings"><Settings className="h-4 w-4" /><span className="hidden sm:inline">Settings</span></TabsTrigger>
             </TabsList>
           </div>
 
@@ -238,7 +248,7 @@ const Competition = () => {
               aria-label="AI tools"
             >
               {([
-                { value: 'analyst', label: 'Analyst' },
+                { value: 'analyst', label: 'KD' },
                 { value: 'roast', label: 'Roast' },
               ] as const).map(o => (
                 <ToggleGroupItem
@@ -255,6 +265,14 @@ const Competition = () => {
             ) : (
               <Roast competitionId={competition.id} />
             )}
+          </TabsContent>
+
+          <TabsContent value="settings">
+            <CompetitionSettings
+              competitionId={competition.id}
+              theme={isThemeId(competition.theme) ? competition.theme : 'classic'}
+              onThemeChange={theme => setCompetition(c => (c ? { ...c, theme } : c))}
+            />
           </TabsContent>
         </Tabs>
       </div>

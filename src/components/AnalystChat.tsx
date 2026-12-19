@@ -10,15 +10,15 @@ const SUGGESTIONS = [
   "Who's carrying their team?",
   'What does the losing team need to win?',
   'Who choked the hardest?',
-  'Predict the final score',
+  'KD, predict the final score',
 ];
 
 const THINKING_LINES = [
-  'Reading the box score',
-  'Running the numbers',
-  'Checking the tape',
-  'Comparing team totals',
-  'Looking for the turning point',
+  'KD is sighing',
+  'Reading the box score so you don\'t have to',
+  'Finding someone to blame',
+  'Rolling his eyes at the standings',
+  'Preparing to be right again',
 ];
 
 const storageKey = (competitionId: string) => `boast:analyst:${competitionId}`;
@@ -133,7 +133,7 @@ function ModelLabel() {
   return (
     <p className="eyebrow mb-1.5 flex items-center gap-1.5 text-primary">
       <Sparkles className="h-3 w-3" />
-      Analyst
+      KD
     </p>
   );
 }
@@ -208,7 +208,7 @@ const AnalystChat = ({ competitionId, className }: AnalystChatProps) => {
           throw new Error(msg);
         }
         const reply = isRecord(body) && typeof body.reply === 'string' ? (body as unknown as ChatResponse).reply : '';
-        if (!reply.trim()) throw new Error('The analyst came back empty. Try again.');
+        if (!reply.trim()) throw new Error('KD left you on read. Try again.');
         const next: ChatMessage[] = [...history, { role: 'model', text: reply.trim() }];
         // Persist even if the user switched tabs mid-request, so the answer is waiting when they return.
         saveHistory(competitionId, next);
@@ -216,7 +216,7 @@ const AnalystChat = ({ competitionId, className }: AnalystChatProps) => {
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Something went wrong.';
         if (mounted.current) {
-          setError(msg === 'Failed to fetch' ? 'Could not reach the analyst. Check your connection and try again.' : msg);
+          setError(msg === 'Failed to fetch' ? 'Could not reach KD. Check your connection and try again.' : msg);
         }
       } finally {
         if (mounted.current) setPending(false);
@@ -269,8 +269,8 @@ const AnalystChat = ({ competitionId, className }: AnalystChatProps) => {
             <Sparkles className="h-4 w-4 text-primary" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold tracking-tight">The Analyst</p>
-            <p className="truncate text-xs text-muted-foreground">Reads every score, takes no sides</p>
+            <p className="truncate text-sm font-semibold tracking-tight">KD</p>
+            <p className="truncate text-xs text-muted-foreground">Knows every score. Thinks you're all washed.</p>
           </div>
         </div>
         {messages.length > 0 && (
@@ -286,10 +286,10 @@ const AnalystChat = ({ competitionId, className }: AnalystChatProps) => {
         {empty ? (
           <div className="flex h-full flex-col justify-end gap-5">
             <div>
-              <p className="eyebrow">Ask the analyst</p>
-              <p className="mt-1.5 text-xl font-semibold tracking-tight">Ask anything about the results.</p>
+              <p className="eyebrow">Ask KD</p>
+              <p className="mt-1.5 text-xl font-semibold tracking-tight">Go on. Ask KD something.</p>
               <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                Who is carrying, who is coasting, and what it will take to flip the board.
+                He'll tell you who's carrying, who's washed, and why your team is losing. He won't be nice about it.
               </p>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -341,7 +341,7 @@ const AnalystChat = ({ competitionId, className }: AnalystChatProps) => {
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">The analyst couldn’t answer</p>
+                  <p className="font-medium">KD couldn’t be bothered</p>
                   <p className="mt-0.5 break-words text-destructive/90">{error}</p>
                 </div>
                 {canRetry && (
@@ -377,8 +377,8 @@ const AnalystChat = ({ competitionId, className }: AnalystChatProps) => {
             onKeyDown={onKeyDown}
             rows={1}
             maxLength={MAX_CHARS}
-            placeholder="Ask about a team, a player, or the odds"
-            aria-label="Message the analyst"
+            placeholder="Ask KD about a team, a player, or the odds"
+            aria-label="Message KD"
             className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-1 text-[15px] leading-6 placeholder:text-muted-foreground focus:outline-none"
           />
           <Button

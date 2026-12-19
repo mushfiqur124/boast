@@ -66,6 +66,7 @@ export type Database = {
           id: string
           name: string
           status: string
+          theme: string
         }
         Insert: {
           code: string
@@ -73,6 +74,7 @@ export type Database = {
           id?: string
           name: string
           status?: string
+          theme?: string
         }
         Update: {
           code?: string
@@ -80,6 +82,7 @@ export type Database = {
           id?: string
           name?: string
           status?: string
+          theme?: string
         }
         Relationships: []
       }
@@ -319,12 +322,179 @@ export type Database = {
           },
         ]
       }
+      trivia_answers: {
+        Row: {
+          choice: number
+          created_at: string
+          elapsed_ms: number
+          participant_id: string
+          question_index: number
+          session_id: string
+        }
+        Insert: {
+          choice: number
+          created_at?: string
+          elapsed_ms: number
+          participant_id: string
+          question_index: number
+          session_id: string
+        }
+        Update: {
+          choice?: number
+          created_at?: string
+          elapsed_ms?: number
+          participant_id?: string
+          question_index?: number
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trivia_answers_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "participants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_answers_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "trivia_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trivia_players: {
+        Row: {
+          device_id: string
+          joined_at: string
+          participant_id: string
+          session_id: string
+        }
+        Insert: {
+          device_id: string
+          joined_at?: string
+          participant_id: string
+          session_id: string
+        }
+        Update: {
+          device_id?: string
+          joined_at?: string
+          participant_id?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trivia_players_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "participants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_players_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "trivia_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trivia_sessions: {
+        Row: {
+          activity_id: string
+          answers_closed: boolean
+          competition_id: string
+          correct: number | null
+          created_at: string
+          duration_ms: number
+          host_state: Json
+          id: string
+          leaderboard: Json
+          question: Json | null
+          question_index: number
+          question_started_at: string | null
+          status: string
+          total_questions: number
+          updated_at: string
+        }
+        Insert: {
+          activity_id: string
+          answers_closed?: boolean
+          competition_id: string
+          correct?: number | null
+          created_at?: string
+          duration_ms?: number
+          host_state?: Json
+          id?: string
+          leaderboard?: Json
+          question?: Json | null
+          question_index?: number
+          question_started_at?: string | null
+          status?: string
+          total_questions?: number
+          updated_at?: string
+        }
+        Update: {
+          activity_id?: string
+          answers_closed?: boolean
+          competition_id?: string
+          correct?: number | null
+          created_at?: string
+          duration_ms?: number
+          host_state?: Json
+          id?: string
+          leaderboard?: Json
+          question?: Json | null
+          question_index?: number
+          question_started_at?: string | null
+          status?: string
+          total_questions?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trivia_sessions_activity_id_fkey"
+            columns: ["activity_id"]
+            isOneToOne: false
+            referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trivia_sessions_competition_id_fkey"
+            columns: ["competition_id"]
+            isOneToOne: false
+            referencedRelation: "competitions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      trivia_claim_player: {
+        Args: {
+          p_device: string
+          p_force?: boolean
+          p_participant: string
+          p_session: string
+        }
+        Returns: string
+      }
+      trivia_now: { Args: Record<PropertyKey, never>; Returns: string }
+      trivia_submit_answer: {
+        Args: {
+          p_choice: number
+          p_device: string
+          p_index: number
+          p_participant: string
+          p_question: string
+          p_session: string
+        }
+        Returns: string
+      }
     }
     Enums: {
       [_ in never]: never

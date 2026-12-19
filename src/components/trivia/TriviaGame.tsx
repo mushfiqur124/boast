@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { Check, Crown, Flag, Loader2, Play, RotateCcw, SkipForward, Undo2, X } from 'lucide-react';
+import { Check, Crown, Flag, Loader2, Mic, Play, RotateCcw, SkipForward, Smartphone, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -18,6 +17,10 @@ import {
   award, displayQuestion, endEarly, loadGame, loadUsed, markUsed, newGame, poolFor, reveal, skip, storeGame, tally, undo,
   type Award, type TriviaGameState,
 } from './triviaState';
+import { DiscardDialog, Kbd, Shell } from './TriviaShell';
+import LiveTriviaHost, { type LiveSetup } from './LiveTriviaHost';
+import { DURATION_OPTIONS } from './liveTrivia';
+import { liveHostKey } from './storageKeys';
 
 interface Team {
   id: string;
@@ -31,17 +34,6 @@ const CATEGORY_COUNTS = allQuestions.reduce<Record<string, number>>((acc, q) => 
   acc[q.category] = (acc[q.category] || 0) + 1;
   return acc;
 }, {});
-
-const Kbd = ({ children, className }: { children: React.ReactNode; className?: string }) => (
-  <kbd
-    className={cn(
-      'hidden min-w-[1.25rem] items-center justify-center rounded border border-border bg-surface-2 px-1 font-mono text-[10px] font-medium leading-4 text-muted-foreground md:inline-flex',
-      className,
-    )}
-  >
-    {children}
-  </kbd>
-);
 
 const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) => (
   <button
@@ -92,6 +84,21 @@ const TriviaGame = ({
   const [count, setCount] = useState(20);
   const [customCount, setCustomCount] = useState('');
   const [categories, setCategories] = useState<TriviaCategory[]>([]);
+  const [mode, setMode] = useState<'live' | 'host'>('live');
+  const [durationSec, setDurationSec] = useState<number>(20);
+  // Live mode: resume this device's session if there is one, else start one with `liveSetup`.
+  const [live, setLive] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(liveHostKey(activity.id)) !== null;
+    } catch {
+      return false;
+    }
+  });
+  const [liveSetup, setLiveSetup] = useState<LiveSetup | undefined>(undefined);
+  const exitLive = useCallback(() => {
+    setLive(false);
+    setLiveSetup(undefined);
+  }, []);
 
   useEffect(() => {
     fetchScoringRules(competitionId).then(setRules).catch(err => console.error('Error loading scoring rules:', err));
@@ -113,6 +120,11 @@ const TriviaGame = ({
 
   const start = () => {
     if (!teamA || !teamB || plannedCount < 1) return;
+    if (mode === 'live') {
+      setLiveSetup({ count: plannedCount, categories, durationMs: durationSec * 1000 });
+      setLive(true);
+      return;
+    }
     setGame(newGame([teamA.id, teamB.id], categories, plannedCount, loadUsed(competitionId)));
   };
 
@@ -160,12 +172,12 @@ const TriviaGame = ({
   };
 
   // Keyboard shortcuts for hosting from a laptop
-  const keyState = useRef({ game, confirm: confirmOverwrite || confirmDiscard });
-  keyState.current = { game, confirm: confirmOverwrite || confirmDiscard };
+  const keyState = useRef({ game, confirm: confirmOverwrite || confirmDiscard, live });
+  keyState.current = { game, confirm: confirmOverwrite || confirmDiscard, live };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const { game: g, confirm } = keyState.current;
-      if (!g || g.finished || confirm || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!g || g.finished || confirm || keyState.current.live || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
       const awardKeys: Record<string, Award> = { '1': 'a', '2': 'b', '3': 'both', '0': 'none' };
@@ -192,6 +204,20 @@ const TriviaGame = ({
     );
   }
 
+  if (live) {
+    return (
+      <LiveTriviaHost
+        activity={activity}
+        competitionId={competitionId}
+        teams={teams}
+        setup={liveSetup}
+        onClose={onClose}
+        onSaved={onSaved}
+        onExit={exitLive}
+      />
+    );
+  }
+
   // ---------- Setup ----------
   if (!game) {
     const toggleCategory = (c: TriviaCategory) =>
@@ -205,10 +231,52 @@ const TriviaGame = ({
               {teamA.name} <span className="text-muted-foreground">vs</span> {teamB.name}
             </h2>
             <p className="text-sm text-muted-foreground">
-              Read each question out loud, reveal the answer, then award it. Most correct wins{' '}
+              {mode === 'live'
+                ? 'Everyone answers on their phone against the clock. Faster correct answers score more, and the team with the most points wins '
+                : 'Read each question out loud, reveal the answer, then award it. Most correct wins '}
               <span className="tabular font-medium text-foreground">+{rules.teamWin}</span> pts.
             </p>
           </div>
+
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold tracking-tight">How to play</h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {([
+                { value: 'live', icon: Smartphone, title: 'Live on phones', body: 'Share a link, everyone picks their name and answers Kahoot-style.' },
+                { value: 'host', icon: Mic, title: 'Host reads aloud', body: 'One screen. You read, reveal, and award each question.' },
+              ] as const).map(o => (
+                <button
+                  key={o.value}
+                  type="button"
+                  aria-pressed={mode === o.value}
+                  onClick={() => setMode(o.value)}
+                  className={cn(
+                    'flex items-start gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    mode === o.value ? 'border-primary bg-primary/5' : 'border-border bg-card hover:border-muted-foreground/30',
+                  )}
+                >
+                  <o.icon className={cn('mt-0.5 h-5 w-5 shrink-0', mode === o.value ? 'text-primary' : 'text-muted-foreground')} />
+                  <span>
+                    <span className="block text-sm font-semibold tracking-tight">{o.title}</span>
+                    <span className="block text-xs text-muted-foreground">{o.body}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {mode === 'live' && (
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold tracking-tight">Time per question</h3>
+              <div className="flex flex-wrap gap-2">
+                {DURATION_OPTIONS.map(n => (
+                  <Chip key={n} active={durationSec === n} onClick={() => setDurationSec(n)}>
+                    <span className="tabular font-mono">{n}s</span>
+                  </Chip>
+                ))}
+              </div>
+            </section>
+          )}
 
           <section className="space-y-3">
             <div className="flex items-baseline justify-between gap-4">
@@ -261,12 +329,12 @@ const TriviaGame = ({
           </section>
 
           <div className="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-            <p className="hidden text-xs text-muted-foreground md:block">
+            <p className={cn('hidden text-xs text-muted-foreground', mode === 'host' && 'md:block')}>
               Shortcuts: <Kbd>Space</Kbd> reveal, <Kbd>1</Kbd> <Kbd>2</Kbd> team, <Kbd>3</Kbd> both, <Kbd>0</Kbd> neither, <Kbd>S</Kbd> skip, <Kbd>U</Kbd> undo
             </p>
             <Button size="lg" onClick={start} disabled={plannedCount < 1}>
               <Play />
-              Start {plannedCount} questions
+              {mode === 'live' ? 'Open lobby for' : 'Start'} {plannedCount} question{plannedCount === 1 ? '' : 's'}
             </Button>
           </div>
         </div>
@@ -510,76 +578,5 @@ const TriviaGame = ({
     </Shell>
   );
 };
-
-function DiscardDialog({ open, onOpenChange, onConfirm }: { open: boolean; onOpenChange: (o: boolean) => void; onConfirm: () => void }) {
-  return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Discard this game?</AlertDialogTitle>
-          <AlertDialogDescription>The tally is thrown away and nothing is saved. You'll go back to setup.</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Keep it</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Discard</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-/** Full-screen host view. Closing keeps the game; it resumes next time it opens. */
-function Shell({
-  title,
-  onClose,
-  progress,
-  actions,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  progress?: { current: number; total: number };
-  actions?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <DialogPrimitive.Root open onOpenChange={open => !open && onClose()}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Content
-          className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-background duration-200 focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0"
-          aria-describedby={undefined}
-        >
-          <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur">
-            <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4 sm:px-6">
-              <div className="min-w-0 flex-1">
-                <p className="eyebrow leading-none">Trivia</p>
-                <DialogPrimitive.Title className="truncate text-sm font-semibold tracking-tight">{title}</DialogPrimitive.Title>
-              </div>
-              {progress && (
-                <div className="tabular font-mono text-xs text-muted-foreground sm:text-sm">
-                  Question <span className="font-semibold text-foreground">{progress.current}</span> of {progress.total}
-                </div>
-              )}
-              <div className="flex flex-1 items-center justify-end gap-1">
-                {actions}
-                <DialogPrimitive.Close asChild>
-                  <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Close trivia (game is kept)">
-                    <X />
-                  </Button>
-                </DialogPrimitive.Close>
-              </div>
-            </div>
-            {progress && (
-              <div className="h-0.5 w-full bg-secondary">
-                <div className="h-full bg-primary transition-all duration-500" style={{ width: `${((progress.current - 1) / progress.total) * 100}%` }} />
-              </div>
-            )}
-          </header>
-          {children}
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
-  );
-}
 
 export default TriviaGame;
