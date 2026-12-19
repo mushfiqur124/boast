@@ -25,6 +25,13 @@ export interface GenerateOptions {
   maxOutputTokens?: number;
   /** Wall-clock budget for the whole call, in ms. */
   timeoutMs?: number;
+  /** Images sent alongside the (last) user turn, as base64 without a data: prefix. */
+  images?: ImageInput[];
+}
+
+export interface ImageInput {
+  data: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
 }
 
 let client: GoogleGenAI | null = null;
@@ -78,6 +85,20 @@ export function toSteps(turns: Turn[]) {
   }));
 }
 
+type StepContent = { type: 'text'; text: string } | { type: 'image'; data: string; mime_type: string };
+
+/** The request input: plain text when there are no images, otherwise steps with the images on the last user turn. */
+export function buildInput(input: string | Turn[], images?: ImageInput[]) {
+  if (!images?.length) return typeof input === 'string' ? input : toSteps(input);
+  const turns: Turn[] = typeof input === 'string' ? [{ role: 'user', text: input }] : input;
+  const lastUser = turns.map(t => t.role).lastIndexOf('user');
+  return turns.map((t, i) => {
+    const content: StepContent[] = [{ type: 'text', text: t.text }];
+    if (i === lastUser) content.unshift(...images.map(img => ({ type: 'image' as const, data: img.data, mime_type: img.mimeType })));
+    return { type: t.role === 'user' ? ('user_input' as const) : ('model_output' as const), content };
+  });
+}
+
 function mapError(error: unknown): never {
   if (error instanceof HttpError) throw error;
   const status = typeof (error as { status?: unknown })?.status === 'number' ? (error as { status: number }).status : undefined;
@@ -120,7 +141,7 @@ async function run(options: GenerateOptions, responseFormat?: { schema: Record<s
       interaction = await ai.interactions.create(
         {
           model: usedModel,
-          input: typeof options.input === 'string' ? options.input : toSteps(options.input),
+          input: buildInput(options.input, options.images),
           system_instruction: options.system,
           store: false,
           generation_config: {

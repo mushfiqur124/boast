@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import CompetitionSettings from '@/components/CompetitionSettings';
 import { CompetitionTheme } from '@/components/theme/theme';
 import { isThemeId } from '@/components/theme/themeConfig';
+import { RecapHostProvider } from '@/components/recap/RecapHost';
 
 const Competition = () => {
   const { code } = useParams();
@@ -31,6 +32,22 @@ const Competition = () => {
       loadCompetition();
     }
   }, [code]);
+
+  // Theme (and name/status) changes made in another tab or on another device show up live.
+  const competitionId: string | undefined = competition?.id;
+  useEffect(() => {
+    if (!competitionId) return;
+    const channel = supabase
+      .channel(`competition-${competitionId}-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'competitions', filter: `id=eq.${competitionId}` }, payload => {
+        const row = payload.new as { theme?: string; name?: string; status?: string };
+        setCompetition(c => (c ? { ...c, theme: row.theme ?? c.theme, name: row.name ?? c.name, status: row.status ?? c.status } : c));
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [competitionId]);
 
   const loadCompetition = async () => {
     try {
@@ -139,6 +156,7 @@ const Competition = () => {
   }
 
   return (
+    <RecapHostProvider>
     <div className="min-h-screen">
       <CompetitionTheme theme={competition.theme} />
       {/* End Competition Modal */}
@@ -244,17 +262,17 @@ const Competition = () => {
               type="single"
               value={aiView}
               onValueChange={v => v && setAiView(v as 'analyst' | 'roast')}
-              className="grid h-10 w-full grid-cols-2 gap-0 rounded-lg border border-border bg-surface-2 p-1 sm:inline-grid sm:w-auto"
-              aria-label="AI tools"
+              className="grid h-11 w-full grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 sm:inline-grid sm:w-auto"
+              aria-label="KD tools"
             >
               {([
-                { value: 'analyst', label: 'KD' },
+                { value: 'analyst', label: 'Questions' },
                 { value: 'roast', label: 'Roast' },
               ] as const).map(o => (
                 <ToggleGroupItem
                   key={o.value}
                   value={o.value}
-                  className="h-8 rounded-md px-6 text-sm text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-[inset_0_0_0_1px_hsl(var(--border))]"
+                  className="h-9 rounded-lg px-6 text-sm font-semibold text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                 >
                   {o.label}
                 </ToggleGroupItem>
@@ -277,6 +295,7 @@ const Competition = () => {
         </Tabs>
       </div>
     </div>
+    </RecapHostProvider>
   );
 };
 

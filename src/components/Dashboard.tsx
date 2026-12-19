@@ -5,6 +5,9 @@ import { Trophy, Users, User, Target, Star, Crown } from "lucide-react";
 import { ActivityIcon } from "./ActivityIcon";
 import { supabase } from "@/integrations/supabase/client";
 import AiTake from "@/components/AiTake";
+import { Avatar } from "@/components/avatar/Avatar";
+import { registerTeamColors } from "@/components/avatar/traits";
+import type { Json } from "@/integrations/supabase/types";
 
 interface Team {
   id: string;
@@ -26,6 +29,7 @@ interface Participant {
   id: string;
   name: string;
   team_id: string;
+  avatar: Json | null;
 }
 
 interface ActivityScore {
@@ -56,6 +60,7 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
         .order('total_score', { ascending: false });
 
       if (teamsError) throw teamsError;
+      registerTeamColors((teamsData || []).map(t => t.id));
       setTeams(teamsData || []);
 
       // Load activities
@@ -218,9 +223,10 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
                             <Badge 
                               key={member.id}
                               variant={member.name === team.captain ? "outline" : "secondary"}
-                              className={`text-xs font-normal ${member.name === team.captain ? "border-gold/30 bg-gold/15 text-gold" : ""}`}
+                              className={`gap-1 py-0.5 pl-0.5 text-xs font-normal ${member.name === team.captain ? "border-gold/30 bg-gold/15 text-gold" : ""}`}
                             >
-                              {member.name === team.captain && <Crown className="h-3 w-3 mr-1" />}
+                              <Avatar traits={member.avatar} name={member.name} colorKey={team.id} size={20} decorative />
+                              {member.name === team.captain && <Crown className="h-3 w-3" />}
                               {member.name}
                             </Badge>
                           ))}

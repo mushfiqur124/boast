@@ -56,6 +56,7 @@
 [data-theme="party"] .hover\:border-muted-foreground\/40:hover { border-color: color-mix(in srgb, hsl(var(--muted-foreground)) 40%, hsl(var(--card))); }
 [data-theme="party"] .hover\:border-primary\/30:hover { border-color: color-mix(in srgb, hsl(var(--primary)) 30%, hsl(var(--card))); }
 [data-theme="party"] .hover\:border-primary\/40:hover { border-color: color-mix(in srgb, hsl(var(--primary)) 40%, hsl(var(--card))); }
+[data-theme="party"] .hover\:border-primary\/60:hover { border-color: color-mix(in srgb, hsl(var(--primary)) 60%, hsl(var(--card))); }
 [data-theme="party"] .ring-primary\/10 { --tw-ring-color: color-mix(in srgb, hsl(var(--primary)) 10%, hsl(var(--card))); }
 [data-theme="party"] .ring-primary\/40 { --tw-ring-color: color-mix(in srgb, hsl(var(--primary)) 40%, hsl(var(--card))); }
 [data-theme="party"] .opacity-25 { opacity: 1; filter: saturate(0.59) brightness(0.59); }
@@ -65,6 +66,7 @@
 [data-theme="party"] .opacity-60 { opacity: 1; filter: saturate(0.78) brightness(0.78); }
 [data-theme="party"] .opacity-70 { opacity: 1; filter: saturate(0.83) brightness(0.83); }
 [data-theme="party"] .opacity-75 { opacity: 1; filter: saturate(0.86) brightness(0.86); }
+[data-theme="party"] .opacity-80 { opacity: 1; filter: saturate(0.89) brightness(0.89); }
 [data-theme="party"] .opacity-90 { opacity: 1; filter: saturate(0.95) brightness(0.95); }
 [data-theme="party"] :is(button, input, textarea, [role="combobox"]):disabled,
 [data-theme="party"] [data-disabled] { opacity: 1 !important; filter: saturate(0.4) brightness(0.85); }

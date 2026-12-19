@@ -137,7 +137,7 @@ export async function gatherRoastInput(supabase: DB, idOrCode: string, options: 
       : format === 'placement'
         ? 'individual — finishing places (1st is best)'
         : format === 'matches'
-          ? 'individual — 1v1 head-to-head matches (wins count)'
+          ? 'individual — head-to-head singles/doubles matches; team with the most match wins takes it'
           : format === 'rounds'
             ? 'individual — several rounds; score is rounds won, team total is the sum'
           : `individual — score, higher is better${activity.unit ? ` (unit: ${activity.unit})` : ''}`;
@@ -170,13 +170,20 @@ export async function gatherRoastInput(supabase: DB, idOrCode: string, options: 
     let player_results: unknown[];
 
     if (format === 'matches') {
+      // Doubles: each side is one or two players; everyone on the winning side gets the win.
+      const sides = actMatches.map(m => {
+        const s1 = [m.player1_id, m.player1b_id].filter(Boolean) as string[];
+        const s2 = [m.player2_id, m.player2b_id].filter(Boolean) as string[];
+        const won = m.winner_id === m.player1_id ? s1 : s2;
+        return { won, lost: won === s1 ? s2 : s1, stage: m.stage };
+      });
+      const names = (ids: string[]) => ids.map(id => playerName.get(id) ?? '?').join(' & ');
       const ids = new Set<string>();
-      actMatches.forEach(m => { ids.add(m.player1_id); ids.add(m.player2_id); });
+      sides.forEach(m => [...m.won, ...m.lost].forEach(id => ids.add(id)));
       indiv.forEach(s => ids.add(s.participant_id!));
       const rec = [...ids].filter(id => playerName.has(id)).map(id => {
-        const mine = actMatches.filter(m => m.player1_id === id || m.player2_id === id);
-        const beat = mine.filter(m => m.winner_id === id).map(m => playerName.get(m.player1_id === id ? m.player2_id : m.player1_id) ?? '?');
-        const lostTo = mine.filter(m => m.winner_id !== id).map(m => playerName.get(m.winner_id) ?? '?');
+        const beat = sides.filter(m => m.won.includes(id)).map(m => names(m.lost));
+        const lostTo = sides.filter(m => m.lost.includes(id)).map(m => names(m.won));
         const row = indiv.find(s => s.participant_id === id);
         const wins = actMatches.length ? beat.length : row?.individual_score ?? 0;
         const losses = actMatches.length ? lostTo.length : row?.value ?? 0;
@@ -191,7 +198,7 @@ export async function gatherRoastInput(supabase: DB, idOrCode: string, options: 
           result: `${fmt(r.wins)}W–${fmt(r.losses)}L${r.beat.length ? `; beat ${r.beat.join(', ')}` : ''}${r.lostTo.length ? `; lost to ${r.lostTo.join(', ')}` : ''}`,
         });
       }
-      return { ...base, completed: activity.completed, winner_team, team_points, team_totals, player_results, match_log: actMatches.map(m => `${playerName.get(m.winner_id) ?? '?'} beat ${playerName.get(m.winner_id === m.player1_id ? m.player2_id : m.player1_id) ?? '?'}`) };
+      return { ...base, completed: activity.completed, winner_team, team_points, team_totals, player_results, match_log: sides.map(m => `${names(m.won)} beat ${names(m.lost)}${m.stage === 'tiebreak' ? ' (tiebreak)' : ''}`) };
     }
 
     if (format === 'placement') {

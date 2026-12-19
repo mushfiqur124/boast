@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Trophy, Trash2, Swords, Crown, Loader2, Play, ListChecks, Minus, Plus } from "lucide-react";
 import { ordinal, placementPoints } from "@/lib/activityFormat";
 import { hasSavedTriviaGame } from "./trivia/storageKeys";
-import { saveActivityResults, winLossTeamScores, type ScoreInsert, type ScoringRules } from "@/lib/teamScores";
+import { useRecapHost } from "./recap/RecapHost";
+import { Avatar } from "./avatar/Avatar";
+import { registerTeamColors } from "./avatar/traits";
+import type { Json } from "@/integrations/supabase/types";
+import { saveActivityResults, tiePoints, winLossTeamScores, type ScoreInsert, type ScoringRules } from "@/lib/teamScores";
+import MatchLineup from "./MatchLineup";
+import SeriesTracker from "./SeriesTracker";
+import { SERIES_OPTIONS, parseSeries, seriesWinner, seriesWins, type Series } from "@/lib/series";
+import { fromMatchRows, parseStoredLineup, tallyLineup, toMatchRows, type LineupMatch } from "@/lib/matchLineup";
 
 // The trivia host view carries the whole question pool, so it loads on demand.
 const TriviaGame = lazy(() => import('./trivia/TriviaGame'));
@@ -26,12 +34,6 @@ interface Activity {
   completed: boolean;
 }
 
-interface Match {
-  player1_id: string;
-  player2_id: string;
-  winner_id: string;
-}
-
 interface Team {
   id: string;
   name: string;
@@ -43,6 +45,7 @@ interface Participant {
   id: string;
   name: string;
   team_id: string;
+  avatar?: Json | null;
 }
 
 
@@ -76,12 +79,17 @@ const ScoreEntry = ({
   const [individualScores, setIndividualScores] = useState<Record<string, number>>({});
   const [selectedWinnerTeam, setSelectedWinnerTeam] = useState<string>('');
   const [useCustomScores, setUseCustomScores] = useState(false);
-  const [matches, setMatches] = useState<Match[]>([]);
-  const [matchPlayer1, setMatchPlayer1] = useState('');
-  const [matchPlayer2, setMatchPlayer2] = useState('');
+  const [matches, setMatchesState] = useState<LineupMatch[]>([]);
+  const [bonusesOn, setBonusesOn] = useState(true);
+  const [series, setSeriesState] = useState<Series | null>(null);
+  const seriesDirty = useRef(false);
+  const lineupDirty = useRef(false);
+  // Every lineup edit is saved to the activity, so the plan and results survive reloads and other devices.
+  const setMatches = (next: LineupMatch[]) => { lineupDirty.current = true; setMatchesState(next); };
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [playingTrivia, setPlayingTrivia] = useState(false);
+  const recapHost = useRecapHost();
   const [scoringRules, setScoringRules] = useState<ScoringRules>({
     teamWin: 50,
     teamLoss: 0,
@@ -96,7 +104,10 @@ const ScoreEntry = ({
       await loadData();
     };
     initializeData();
-  }, [competitionId, activity]);
+    // Keyed on the activity id, not the object: a parent re-render (realtime refresh) that
+    // hands over a fresh activity object must not reload and wipe unsaved entries.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [competitionId, activity.id, activity.format]);
 
   const loadScoringRules = async () => {
     try {
@@ -134,6 +145,7 @@ const ScoreEntry = ({
         .eq('competition_id', competitionId);
 
       if (teamsError) throw teamsError;
+      registerTeamColors((teamsData || []).map(t => t.id));
       setTeams(teamsData || []);
 
       // Load participants (including captains)
@@ -176,15 +188,31 @@ const ScoreEntry = ({
       setSelectedWinnerTeam(winnerTeam);
       setUseCustomScores(Object.keys(existingTeamScores).length > 0 && !winnerTeam);
 
-      if (activity.format === 'matches') {
-        const { data: matchesData, error: matchesError } = await supabase
-          .from('matches')
-          .select('player1_id, player2_id, winner_id')
-          .eq('activity_id', activity.id)
-          .order('created_at');
+      if (activity.type === 'team') {
+        const { data: lineupRow } = await supabase.from('activities').select('lineup').eq('id', activity.id).single();
+        setSeriesState(parseSeries(lineupRow?.lineup));
+      }
 
-        if (matchesError) throw matchesError;
-        setMatches(matchesData || []);
+      if (activity.type !== 'team') {
+        const { data: bonusRow } = await supabase.from('activities').select('individual_bonuses').eq('id', activity.id).single();
+        setBonusesOn(bonusRow?.individual_bonuses ?? true);
+      }
+
+      if (activity.format === 'matches') {
+        const players = (participantsData || []).map(p => ({ id: p.id, name: p.name, team_id: p.team_id || '' }));
+        const { data: actRow } = await supabase.from('activities').select('lineup').eq('id', activity.id).single();
+        const stored = parseStoredLineup(actRow?.lineup, players);
+        if (stored && stored.length) {
+          setMatchesState(stored);
+        } else {
+          const { data: matchesData, error: matchesError } = await supabase
+            .from('matches')
+            .select('player1_id, player2_id, player1b_id, player2b_id, winner_id, stage')
+            .eq('activity_id', activity.id)
+            .order('created_at');
+          if (matchesError) throw matchesError;
+          setMatchesState(fromMatchRows(matchesData || []));
+        }
       }
 
     } catch (error) {
@@ -211,6 +239,9 @@ const ScoreEntry = ({
 
   const format = activity.format || 'score';
 
+  const lineupPlayers = participants.map(p => ({ id: p.id, name: p.name, team_id: p.team_id }));
+  const lineupTally = () => tallyLineup(matches, lineupPlayers, teams.map(t => t.id));
+
   // Scores used for ranking and team totals, higher is better in every format:
   // score -> the number entered; placement -> placement points; matches -> wins.
   // For placement and matches only players who took part are included.
@@ -219,20 +250,11 @@ const ScoreEntry = ({
       const placed = Object.entries(individualScores).filter(([, place]) => place > 0);
       return Object.fromEntries(placed.map(([id, place]) => [id, placementPoints(place, placed.length)]));
     }
-    if (format === 'matches') {
-      const wins: Record<string, number> = {};
-      matches.forEach(m => {
-        wins[m.player1_id] = wins[m.player1_id] || 0;
-        wins[m.player2_id] = wins[m.player2_id] || 0;
-        wins[m.winner_id] += 1;
-      });
-      return wins;
-    }
+    if (format === 'matches') return lineupTally().playerWins;
     return individualScores;
   };
 
-  const getLosses = (participantId: string) =>
-    matches.filter(m => (m.player1_id === participantId || m.player2_id === participantId) && m.winner_id !== participantId).length;
+  const getLosses = (participantId: string) => lineupTally().playerLosses[participantId] ?? 0;
 
   const scoreLabel = (participantId: string, score: number) => {
     if (format === 'placement') return `${ordinal(individualScores[participantId])} place`;
@@ -247,17 +269,6 @@ const ScoreEntry = ({
   const participantTeamName = (id: string) => {
     const teamId = participants.find(p => p.id === id)?.team_id;
     return teams.find(t => t.id === teamId)?.name || '';
-  };
-
-  const addMatch = (winnerId: string) => {
-    if (!matchPlayer1 || !matchPlayer2) return;
-    setMatches(prev => [...prev, { player1_id: matchPlayer1, player2_id: matchPlayer2, winner_id: winnerId }]);
-    setMatchPlayer1('');
-    setMatchPlayer2('');
-  };
-
-  const removeMatch = (index: number) => {
-    setMatches(prev => prev.filter((_, i) => i !== index));
   };
 
   const calculateTeamSummaries = (): TeamSummary[] => {
@@ -275,7 +286,10 @@ const ScoreEntry = ({
         score: effectiveScores[p.id] || 0
       }));
       
-      const total_score = participantScores.reduce((sum, p) => sum + p.score, 0);
+      // Head-to-head: a team scores one win per match won, singles or doubles.
+      const total_score = format === 'matches'
+        ? lineupTally().teamWins[team.id] ?? 0
+        : participantScores.reduce((sum, p) => sum + p.score, 0);
       
       return {
         team_id: team.id,
@@ -300,8 +314,13 @@ const ScoreEntry = ({
     // Calculate team placement bonuses based on team totals
     const sortedByTotal = [...summaries].sort((a, b) => b.total_score - a.total_score);
     
+    const topTotal = sortedByTotal[0]?.total_score;
+    const tiedTop = sortedByTotal.filter(s => s.total_score === topTotal).length > 1;
     sortedByTotal.forEach((summary, index) => {
-      if (index === 0 && sortedByTotal.length > 1) {
+      if (tiedTop) {
+        // Level on top: tied teams split the win, everyone else takes the loss.
+        summary.placement_bonus = summary.total_score === topTotal ? tiePoints(scoringRules) : scoringRules.teamLoss;
+      } else if (index === 0 && sortedByTotal.length > 1) {
         summary.placement_bonus = scoringRules.teamWin; // 1st place team
       } else if (index === sortedByTotal.length - 1 && sortedByTotal.length > 1) {
         summary.placement_bonus = scoringRules.teamLoss; // Last place team
@@ -345,6 +364,12 @@ const ScoreEntry = ({
     });
 
     summaries.forEach(summary => {
+      if (!bonusesOn) {
+        summary.individual_bonuses = [];
+        summary.total_individual_bonuses = 0;
+        summary.final_points = summary.placement_bonus;
+        return;
+      }
       const individualBonuses: { participant: string; bonus: number; reason: string }[] = [];
       
       summary.participants.forEach(participant => {
@@ -397,6 +422,41 @@ const ScoreEntry = ({
     return summaries;
   };
 
+  const teamIdsKey = teams.map(t => t.id).join();
+  const setSeries = (next: Series | null) => {
+    seriesDirty.current = true;
+    setSeriesState(next);
+    if (next) setSelectedWinnerTeam(seriesWinner(next, teams.map(t => t.id)) ?? '');
+  };
+  useEffect(() => {
+    if (!seriesDirty.current) return;
+    const id = window.setTimeout(() => {
+      supabase.from('activities').update({ lineup: (series ? { series } : null) as unknown as Json }).eq('id', activity.id).then(({ error }) => {
+        if (error) toast({ title: "Couldn't save the series", variant: 'destructive' });
+      });
+    }, 500);
+    return () => window.clearTimeout(id);
+  }, [series, activity.id, teamIdsKey]);
+
+  const toggleBonuses = async (on: boolean) => {
+    setBonusesOn(on);
+    const { error } = await supabase.from('activities').update({ individual_bonuses: on }).eq('id', activity.id);
+    if (error) {
+      setBonusesOn(!on);
+      toast({ title: "Couldn't change player bonuses", variant: 'destructive' });
+    }
+  };
+
+  useEffect(() => {
+    if (!lineupDirty.current || format !== 'matches') return;
+    const id = window.setTimeout(() => {
+      supabase.from('activities').update({ lineup: matches as unknown as Json }).eq('id', activity.id).then(({ error }) => {
+        if (error) toast({ title: "Couldn't save the lineup", description: 'Your changes are still here; try again.', variant: 'destructive' });
+      });
+    }, 500);
+    return () => window.clearTimeout(id);
+  }, [matches, format, activity.id]);
+
   const saveScores = async () => {
     setSaving(true);
     try {
@@ -420,8 +480,11 @@ const ScoreEntry = ({
             }
           }
         } else if (selectedWinnerTeam) {
-          // Win/lose mode
-          scoreInserts.push(...winLossTeamScores(activity.id, teams, selectedWinnerTeam, scoringRules));
+          // Win/lose mode; a series stores games won per team
+          scoreInserts.push(...winLossTeamScores(
+            activity.id, teams, selectedWinnerTeam, scoringRules,
+            series && series.bestOf > 1 ? seriesWins(series, teams.map(t => t.id)) : undefined,
+          ));
         }
       } else {
         // Individual competition scoring
@@ -469,7 +532,8 @@ const ScoreEntry = ({
         // For individual activities, find team with highest total points
         const teamSummaries = calculateTeamSummaries();
         const sortedSummaries = teamSummaries.sort((a, b) => b.final_points - a.final_points);
-        if (sortedSummaries.length > 0 && sortedSummaries[0].final_points > 0) {
+        const levelOnTop = sortedSummaries.length > 1 && sortedSummaries[0].final_points === sortedSummaries[1].final_points;
+        if (sortedSummaries.length > 0 && sortedSummaries[0].final_points > 0 && !levelOnTop) {
           winner = sortedSummaries[0].team_name;
         }
       }
@@ -482,10 +546,9 @@ const ScoreEntry = ({
           .eq('activity_id', activity.id);
         if (deleteMatchesError) throw deleteMatchesError;
 
-        if (matches.length > 0) {
-          const { error: matchesError } = await supabase
-            .from('matches')
-            .insert(matches.map(m => ({ ...m, activity_id: activity.id })));
+        const rows = toMatchRows(matches, activity.id);
+        if (rows.length > 0) {
+          const { error: matchesError } = await supabase.from('matches').insert(rows);
           if (matchesError) throw matchesError;
         }
       };
@@ -506,6 +569,8 @@ const ScoreEntry = ({
 
       onScoresUpdated();
       onClose();
+      // Saved: play the recap here and on phones. Never throws, never blocks.
+      recapHost.afterSave(activity.id);
 
     } catch (error) {
       console.error('Error saving scores:', error);
@@ -522,7 +587,8 @@ const ScoreEntry = ({
   if (loading) {
     return (
       <Dialog open={true} onOpenChange={onClose}>
-        <DialogContent>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle className="sr-only">{activity.name}: loading scores</DialogTitle>
           <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading...
@@ -552,6 +618,7 @@ const ScoreEntry = ({
           onSaved={() => {
             onScoresUpdated();
             onClose();
+            recapHost.afterSave(activity.id);
           }}
         />
       </Suspense>
@@ -677,107 +744,37 @@ const ScoreEntry = ({
                       );
                     })}
                   </div>
+                  <div className="space-y-2 pt-2">
+                    <p className="text-sm font-medium text-foreground">Played as</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SERIES_OPTIONS.map(n => {
+                        const on = (series?.bestOf ?? 1) === n;
+                        return (
+                          <button
+                            key={n}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => setSeries(n === 1 ? null : { bestOf: n, games: (series?.games ?? []).slice(0, n) })}
+                            className={`rounded-full border px-3 py-1 text-sm font-medium transition-colors ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:border-primary/60'}`}
+                          >
+                            {n === 1 ? 'One game' : `Best of ${n}`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  {series && series.bestOf > 1 && (
+                    <SeriesTracker series={series} teams={teams} onChange={setSeries} />
+                  )}
                 </div>
               )}
             </div>
           ) : (
             // Individual scoring
-            <div className="grid gap-6 md:grid-cols-3">
+            <div className={format === 'matches' ? 'grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]' : 'grid gap-6 md:grid-cols-3'}>
               <div className="space-y-4">
                 {format === 'matches' ? (
-                  <>
-                    <div>
-                      <div className="eyebrow flex items-center gap-1.5">
-                        <Swords className="h-3.5 w-3.5" />
-                        Head to head
-                      </div>
-                      <h3 className="text-lg font-semibold tracking-tight">Matches</h3>
-                    </div>
-                    <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                        <Select value={matchPlayer1} onValueChange={(v) => { setMatchPlayer1(v); setMatchPlayer2(''); }}>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Player 1" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {participants.map(p => (
-                              <SelectItem key={p.id} value={p.id}>
-                                {p.name} ({participantTeamName(p.id)})
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">vs</span>
-                        <Select value={matchPlayer2} onValueChange={setMatchPlayer2} disabled={!matchPlayer1}>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Player 2" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {participants
-                              .filter(p => matchPlayer1 && p.team_id !== participants.find(x => x.id === matchPlayer1)?.team_id)
-                              .map(p => (
-                                <SelectItem key={p.id} value={p.id}>
-                                  {p.name} ({participantTeamName(p.id)})
-                                </SelectItem>
-                              ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      {!matchPlayer1 && (
-                        <p className="text-xs text-muted-foreground">Player 2 must be on the other team.</p>
-                      )}
-                      {matchPlayer1 && matchPlayer2 && (
-                        <div className="space-y-2 border-t border-border pt-3">
-                          <p className="eyebrow">Who won?</p>
-                          <div className="grid grid-cols-2 gap-2">
-                            <Button variant="outline" onClick={() => addMatch(matchPlayer1)} className="truncate">
-                              {participantName(matchPlayer1)}
-                            </Button>
-                            <Button variant="outline" onClick={() => addMatch(matchPlayer2)} className="truncate">
-                              {participantName(matchPlayer2)}
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {matches.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">No matches yet. Pick two players from different teams.</p>
-                    ) : (
-                      <div className="divide-y divide-border rounded-xl border border-border bg-card">
-                        {matches.map((match, index) => {
-                          const loserId = match.winner_id === match.player1_id ? match.player2_id : match.player1_id;
-                          return (
-                            <div key={index} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                              <div className="flex min-w-0 items-center gap-3 text-sm">
-                                <span className="tabular w-6 shrink-0 font-mono text-xs text-muted-foreground">{index + 1}</span>
-                                <div className="min-w-0">
-                                  <div className="flex flex-wrap items-center gap-x-1.5">
-                                    <Crown className="h-3.5 w-3.5 text-primary" />
-                                    <span className="font-medium text-foreground">{participantName(match.winner_id)}</span>
-                                    <span className="text-xs text-muted-foreground/70">def.</span>
-                                    <span className="text-muted-foreground">{participantName(loserId)}</span>
-                                  </div>
-                                  <div className="truncate text-[11px] text-muted-foreground/70">
-                                    {participantTeamName(match.winner_id)} vs {participantTeamName(loserId)}
-                                  </div>
-                                </div>
-                              </div>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => removeMatch(index)}
-                                className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
-                                aria-label="Remove match"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </>
+                  <MatchLineup matches={matches} onChange={setMatches} participants={participants} teams={teams} />
                 ) : (
                 <>
                 <div>
@@ -811,6 +808,7 @@ const ScoreEntry = ({
                       <CardContent className="space-y-2 p-5 pt-0">
                         {teamParticipants.map(participant => (
                           <div key={participant.id} className="flex items-center gap-3">
+                            <Avatar traits={participant.avatar} name={participant.name} colorKey={participant.team_id} size="sm" decorative />
                             <Label className="w-24 shrink-0 truncate text-sm font-normal text-muted-foreground">{participant.name}</Label>
                             {format === 'rounds' ? (
                               <div className="flex flex-1 items-center justify-end gap-2">
@@ -837,10 +835,12 @@ const ScoreEntry = ({
                             <Input
                               type="number"
                               min={format === 'placement' ? 1 : undefined}
-                              placeholder={format === 'placement' ? 'place' : activity.unit || 'score'}
+                              placeholder={format === 'placement' ? '#' : activity.unit || 'score'}
+                              aria-label={`${format === 'placement' ? 'Place' : activity.unit || 'Score'} for ${participant.name}`}
+                              title={format === 'placement' ? 'Place' : activity.unit || 'Score'}
                               value={individualScores[participant.id] || ''}
                               onChange={(e) => updateIndividualScore(participant.id, e.target.value)}
-                              className="tabular flex-1 font-mono"
+                              className="tabular min-w-[4.5rem] flex-1 font-mono"
                             />
                             )}
                           </div>
@@ -857,6 +857,15 @@ const ScoreEntry = ({
                 <div>
                   <div className="eyebrow">Breakdown</div>
                   <h3 className="text-lg font-semibold tracking-tight">Team points</h3>
+                </div>
+                <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2.5">
+                  <Label htmlFor="individual-bonuses" className="text-sm font-normal text-muted-foreground">
+                    <span className="block font-medium text-foreground">Player bonuses</span>
+                    {bonusesOn
+                      ? `Best players earn +${scoringRules.firstPlace}/+${scoringRules.secondPlace}, last ${scoringRules.lastPlace}, on top of the team result.`
+                      : 'Off: only the team result counts.'}
+                  </Label>
+                  <Switch id="individual-bonuses" checked={bonusesOn} onCheckedChange={toggleBonuses} />
                 </div>
                 {teamSummaries.length > 0 && (
                   <div className="space-y-3">
@@ -986,6 +995,7 @@ const ScoreEntry = ({
 
                             return playersAtRank.map((participant) => (
                               <div key={participant.id} className="flex w-20 flex-col items-center text-center">
+                                <Avatar traits={participant.avatar} name={participant.name} colorKey={participant.team_id} size={rank === 1 ? 48 : 40} decorative className="mb-1.5" />
                                 <div className={`mb-1 w-20 truncate text-sm ${rank === 1 ? 'font-semibold text-foreground' : 'font-medium text-foreground/90'}`} title={participant.name}>
                                   {participant.name}
                                 </div>
@@ -1017,6 +1027,7 @@ const ScoreEntry = ({
                                   <span className="tabular w-5 shrink-0 font-mono text-xs text-muted-foreground">
                                     {participant.displayRank}
                                   </span>
+                                  <Avatar traits={participant.avatar} name={participant.name} colorKey={participant.team_id} size="sm" decorative />
                                   <div className="min-w-0">
                                     <div className="truncate text-sm font-medium text-foreground">{participant.name}</div>
                                     <div className="truncate text-[11px] text-muted-foreground/70">{participant.team_name}</div>

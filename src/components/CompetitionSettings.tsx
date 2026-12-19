@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { THEMES, type ThemeId } from '@/components/theme/themeConfig';
+import PlayerLogins from '@/components/player/PlayerLogins';
 
 /** A small static picture of each theme, so the choice is visible before it's made. */
 function ThemePreview({ id }: { id: ThemeId }) {
@@ -107,6 +108,8 @@ const CompetitionSettings = ({
           })}
         </div>
       </section>
+
+      <PlayerLogins competitionId={competitionId} />
     </div>
   );
 };

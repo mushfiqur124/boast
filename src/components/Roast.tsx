@@ -416,7 +416,7 @@ const Roast = ({ competitionId, readOnly = false, initialRoast }: RoastProps) =>
         <div>
           <p className="eyebrow flex items-center gap-1.5">
             <Sparkles className="h-3 w-3" />
-            AI roast
+            KD's roast
           </p>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight">Roast &amp; tier list</h2>
         </div>

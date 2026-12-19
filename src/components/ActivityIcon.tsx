@@ -1,5 +1,5 @@
 import {
-  BicepsFlexed, Beer, Brain, CupSoda, Dices, Dumbbell, Globe, Hand, Medal, Swords, Target, Timer, Trophy, Users, User, Zap,
+  BicepsFlexed, Beer, Brain, CupSoda, Dices, Dumbbell, Globe, Hand, Medal, Swords, Target, Timer, Trophy, Users, User, Volleyball, Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -9,12 +9,14 @@ const BY_NAME: [RegExp, LucideIcon][] = [
   [/push|pull|sit.?up|squat|burpee|lift|bench/i, Dumbbell],
   [/plank|hold|wall sit|hang/i, Timer],
   [/arm.?wrestl|wrestl|grip|strength/i, BicepsFlexed],
-  [/beer|flip.?cup|chug|shot|drink|keg|pong/i, Beer],
+  // "Beer pong" has "beer"; plain "Ping Pong" must not get the beer cup.
+  [/beer|flip.?cup|chug|shot|drink|keg/i, Beer],
   [/soda|taste|blind/i, CupSoda],
   [/trivia|kahoot|quiz|tapple|word|spell/i, Brain],
   [/wiki|race|geo/i, Globe],
   [/pool|dart|golf|bowl|cornhole|throw|shoot/i, Target],
-  [/ping|tennis|fight|box|duel|versus/i, Swords],
+  [/ping|pong|tennis|badminton|volley|spikeball/i, Volleyball],
+  [/fight|box|duel|versus/i, Swords],
   [/card|dice|poker|board|game/i, Dices],
   [/slap|rock.?paper|thumb/i, Hand],
   [/sprint|run|relay|dash/i, Zap],

@@ -24,6 +24,9 @@ import { AnswerShape } from './AnswerShape';
 import Podium, { type PodiumEntry } from './Podium';
 import { DiscardDialog, Kbd, Shell } from './TriviaShell';
 import { pulsePartyBackground } from '@/components/theme/themeConfig';
+import { Avatar } from '@/components/avatar/Avatar';
+import { registerTeamColors, teamColor } from '@/components/avatar/traits';
+import { playerSiteUrl } from '@/lib/playerSession';
 
 interface Team {
   id: string;
@@ -33,6 +36,7 @@ interface Participant {
   id: string;
   name: string;
   team_id: string;
+  avatar: Json | null;
 }
 
 export interface LiveSetup {
@@ -109,6 +113,8 @@ const LiveTriviaHost = ({
   const sessionId = session?.id;
   const hs = useMemo(() => (session ? parseHostState(session.host_state) : null), [session]);
   const board = useMemo(() => (session ? parseLeaderboard(session.leaderboard) : []), [session]);
+  // Same team colours as every other screen (registered before any avatar renders).
+  useMemo(() => registerTeamColors(teams.map(t => t.id)), [teams]);
   const teamA = teams.find(t => t.id === hs?.teamIds[0]) ?? teams[0];
   const teamB = teams.find(t => t.id === hs?.teamIds[1]) ?? teams[1];
   const participantById = useMemo(() => new Map(participants.map(p => [p.id, p])), [participants]);
@@ -128,7 +134,7 @@ const LiveTriviaHost = ({
       try {
         const [{ data: comp }, { data: parts }, offset] = await Promise.all([
           supabase.from('competitions').select('code').eq('id', competitionId).single(),
-          supabase.from('participants').select('id, name, team_id').in('team_id', teams.map(t => t.id)).order('created_at'),
+          supabase.from('participants').select('id, name, team_id, avatar').in('team_id', teams.map(t => t.id)).order('created_at'),
           measureClockOffset(),
         ]);
         setCode(comp?.code ?? '');
@@ -439,6 +445,7 @@ const LiveTriviaHost = ({
 
   const url = code ? playUrl(code) : '';
   const nameOf = (pid: string) => participantById.get(pid)?.name ?? 'Unknown';
+  const avatarOf = (pid: string) => participantById.get(pid)?.avatar ?? null;
   const joined = new Set(playerIds);
 
   const copyLink = async () => {
@@ -503,7 +510,9 @@ const LiveTriviaHost = ({
                 <span className="whitespace-nowrap text-primary">{code}</span>
               </p>
               <p className="text-xs text-muted-foreground">Team scores are the average points of each team's players, so uneven numbers are fair.</p>
-              <p className="text-sm text-muted-foreground">Open the link, tap your name, and keep the page open. Questions show up on your phone the moment they go live.</p>
+              <p className="text-sm text-muted-foreground">
+                Signed in on the player site (<span className="font-mono font-medium text-foreground">{code ? playerSiteUrl(code).replace(/^https?:\/\//, '') : '/p/'}</span>)? The game opens on your phone by itself, no name picking. Everyone else: open the link above and tap your name. Keep the page open; questions show up the moment they go live.
+              </p>
               <div className="flex flex-wrap gap-2">
                 <Button onClick={copyLink} variant="outline">
                   {copied ? <Check /> : <Copy />}
@@ -538,8 +547,9 @@ const LiveTriviaHost = ({
                           data-joined={joined.has(p.id)}
                           className={cn('flex items-center gap-2 text-sm', joined.has(p.id) ? 'text-foreground' : 'text-muted-foreground/60')}
                         >
+                          <Avatar traits={p.avatar} name={p.name} colorKey={p.team_id} size="sm" decorative className={joined.has(p.id) ? '' : 'grayscale'} />
+                          <span className="min-w-0 flex-1 truncate">{p.name}</span>
                           <span className={cn('h-2 w-2 shrink-0 rounded-full', joined.has(p.id) ? 'bg-success' : 'bg-border')} />
-                          <span className="truncate">{p.name}</span>
                         </li>
                       ))}
                     </ul>
@@ -581,6 +591,8 @@ const LiveTriviaHost = ({
       points: e.points,
       correct: e.correct,
       rank: rankOf(board, e.participant_id),
+      avatar: participantById.get(e.participant_id)?.avatar ?? null,
+      colorKey: teamOf(e.participant_id) ?? null,
     }));
     return (
       <Shell title={activity.name} onClose={onClose}>
@@ -623,7 +635,7 @@ const LiveTriviaHost = ({
               Save results
             </Button>
           </div>
-          <Leaderboard board={board} nameOf={nameOf} teamOf={teamOf} teamA={teamA} />
+          <Leaderboard board={board} nameOf={nameOf} avatarOf={avatarOf} teamOf={teamOf} teamA={teamA} />
           </div>
         </div>
         <AlertDialog open={confirmOverwrite} onOpenChange={setConfirmOverwrite}>
@@ -728,10 +740,11 @@ const LiveTriviaHost = ({
                   <span
                     key={p.participant_id}
                     className={cn(
-                      'rounded-full border px-3 py-1 text-xs font-semibold transition-colors',
+                      'flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-3 text-xs font-semibold transition-colors',
                       answered ? 'border-transparent bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground',
                     )}
                   >
+                    <Avatar traits={participantById.get(p.participant_id)?.avatar} name={nameOf(p.participant_id)} colorKey={teamOf(p.participant_id)} size="xs" decorative />
                     {nameOf(p.participant_id)}
                   </span>
                 );
@@ -739,7 +752,7 @@ const LiveTriviaHost = ({
             </div>
           )}
 
-          {revealed && <Leaderboard board={board} nameOf={nameOf} teamOf={teamOf} teamA={teamA} limit={5} showLast />}
+          {revealed && <Leaderboard board={board} nameOf={nameOf} avatarOf={avatarOf} teamOf={teamOf} teamA={teamA} limit={5} showLast />}
         </div>
 
         <div className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 rounded-2xl border border-border bg-card p-2 pl-3 sm:static">
@@ -775,6 +788,7 @@ const LiveTriviaHost = ({
 function Leaderboard({
   board,
   nameOf,
+  avatarOf,
   teamOf,
   teamA,
   limit,
@@ -782,6 +796,7 @@ function Leaderboard({
 }: {
   board: ReturnType<typeof parseLeaderboard>;
   nameOf: (id: string) => string;
+  avatarOf: (id: string) => Json | null;
   teamOf: (id: string) => string | undefined;
   teamA: Team;
   limit?: number;
@@ -796,7 +811,8 @@ function Leaderboard({
         {rows.map(e => (
           <li key={e.participant_id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
             <span className="tabular w-5 shrink-0 font-mono text-xs text-muted-foreground">{rankOf(board, e.participant_id)}</span>
-            <span className={cn('h-2 w-2 shrink-0 rounded-full', teamOf(e.participant_id) === teamA.id ? 'bg-primary' : 'bg-warning')} />
+            <Avatar traits={avatarOf(e.participant_id)} name={nameOf(e.participant_id)} colorKey={teamOf(e.participant_id)} size="sm" decorative />
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-foreground" style={{ background: teamColor(teamOf(e.participant_id) ?? teamA.id) }} aria-hidden />
             <span className="min-w-0 flex-1 truncate font-medium">{nameOf(e.participant_id)}</span>
             {showLast && e.last > 0 && <span className="tabular font-mono text-xs text-success">+{e.last}</span>}
             <span className="tabular w-16 text-right font-mono font-semibold">{e.points.toLocaleString()}</span>

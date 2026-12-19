@@ -25,11 +25,15 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import confetti from 'canvas-confetti';
+import type { Json } from "@/integrations/supabase/types";
+import { Avatar } from "@/components/avatar/Avatar";
+import { registerTeamColors } from "@/components/avatar/traits";
 
 interface Participant {
   id: string;
   name: string;
   team_id?: string;
+  avatar?: Json | null;
 }
 
 interface Team {
@@ -102,6 +106,7 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
         participants: team.participants || []
       }));
 
+      registerTeamColors(formattedTeams.map(t => t.id));
       setTeams(formattedTeams);
 
       // Load unassigned participants (those not in any team yet)
@@ -694,6 +699,7 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
           {isCaptain ? <Crown className="h-3.5 w-3.5 text-primary" /> : String(pickNumber).padStart(2, '0')}
         </span>
         <div className="flex min-w-0 flex-1 items-center gap-2">
+          <Avatar traits={member.avatar} name={member.name} colorKey={team.id} size="sm" decorative />
           {isRenaming('player', member.id) ? renameInput() : (
             <span className="truncate font-medium">{member.name}</span>
           )}

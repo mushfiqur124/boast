@@ -6,11 +6,13 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Plus, Trophy, Users, User, Edit, Trash2, AlertTriangle, Check, Crown } from "lucide-react";
+import { Plus, Trophy, Users, User, Edit, Trash2, AlertTriangle, Check, Crown, Clapperboard, Loader2, Settings2 } from "lucide-react";
 import { ActivityIcon } from "./ActivityIcon";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import ScoreEntry from './ScoreEntry';
+import ActivitySettingsDialog from './ActivitySettingsDialog';
+import { useRecapHost } from './recap/RecapHost';
 import { ActivityFormat, formatLabel } from '@/lib/activityFormat';
 
 interface Activity {
@@ -21,6 +23,7 @@ interface Activity {
   format?: string;
   completed: boolean;
   winner?: string;
+  individual_bonuses?: boolean;
 }
 
 interface PresetActivity {
@@ -32,6 +35,16 @@ interface PresetActivity {
 
 const Activities = ({ competitionCode, competitionId }: { competitionCode: string, competitionId: string }) => {
   const [activities, setActivities] = useState<Activity[]>([]);
+  const recapHost = useRecapHost();
+  const [replaying, setReplaying] = useState<string | null>(null);
+  const replayRecap = async (activityId: string) => {
+    setReplaying(activityId);
+    try {
+      await recapHost.replay(activityId);
+    } finally {
+      setReplaying(null);
+    }
+  };
   const [newActivity, setNewActivity] = useState({
     name: '',
     type: 'team' as string,
@@ -40,6 +53,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
   });
   const [isAddingActivity, setIsAddingActivity] = useState(false);
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(null);
+  const [settingsFor, setSettingsFor] = useState<Activity | null>(null);
   const [loading, setLoading] = useState(true);
   const [deletingActivity, setDeletingActivity] = useState<Activity | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -90,7 +104,11 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
       const { data, error } = await supabase
         .from('activities')
         .select('*')
-        .eq('competition_id', competitionId);
+        .eq('competition_id', competitionId)
+        // Schedule order (the order they were added). Without it Postgres returns rows in
+        // storage order, which shuffles an activity to the end each time it is saved.
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true });
 
       if (error) throw error;
 
@@ -124,7 +142,9 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
             unit: newActivity.type === 'individual' && newActivity.format === 'score' ? newActivity.unit || null : null,
             format: newActivity.type === 'individual'
               ? newActivity.format
-              : newActivity.format === 'trivia' ? 'trivia' : 'score'
+              : newActivity.format === 'trivia' ? 'trivia' : 'score',
+            // Head-to-head defaults to "team with the most wins": no extra per-player bonuses.
+            individual_bonuses: !(newActivity.type === 'individual' && newActivity.format === 'matches'),
           }
         ])
         .select()
@@ -158,10 +178,10 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
     { name: 'Arm Wrestle', type: 'individual', unit: '', format: 'matches' },
     { name: 'Kahoot Trivia', type: 'team', unit: '', format: 'trivia' },
     { name: 'Wikipedia Race', type: 'individual', unit: '', format: 'rounds' },
-    { name: 'Tapple', type: 'individual', unit: '', format: 'placement' },
+    { name: 'Tapple', type: 'individual', unit: '', format: 'matches' },
     { name: 'Blind Soda Taste Test', type: 'individual', unit: 'correct' },
-    { name: 'Pool', type: 'team', unit: '' },
-    { name: 'Beer Pong', type: 'team', unit: '' },
+    { name: 'Pool', type: 'individual', unit: '', format: 'matches' },
+    { name: 'Beer Pong', type: 'individual', unit: '', format: 'matches' },
     { name: 'Flip Cup', type: 'team', unit: '' },
   ];
 
@@ -175,7 +195,8 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
             name: preset.name,
             type: preset.type,
             unit: preset.unit || null,
-            format: preset.format || 'score'
+            format: preset.format || 'score',
+            individual_bonuses: preset.format !== 'matches',
           }
         ])
         .select()
@@ -315,7 +336,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                     <SelectContent>
                       <SelectItem value="score">Score (higher is better)</SelectItem>
                       <SelectItem value="placement">Placement (1st, 2nd, 3rd...)</SelectItem>
-                      <SelectItem value="matches">Head-to-head matches</SelectItem>
+                      <SelectItem value="matches">Head-to-head (singles or doubles lineup)</SelectItem>
                       <SelectItem value="rounds">Rounds won (tally wins per player)</SelectItem>
                     </SelectContent>
                   </Select>
@@ -334,7 +355,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="score">Win / lose</SelectItem>
+                      <SelectItem value="score">Win / lose (or best-of series)</SelectItem>
                       <SelectItem value="trivia">Trivia (hosted in the app)</SelectItem>
                     </SelectContent>
                   </Select>
@@ -438,6 +459,19 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                 </div>
               </div>
               <div className="flex shrink-0 gap-2 sm:ml-4">
+                {activity.completed && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => replayRecap(activity.id)}
+                    disabled={replaying === activity.id}
+                    className="flex-1 sm:flex-none"
+                    data-testid="replay-recap"
+                  >
+                    {replaying === activity.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Clapperboard className="mr-1.5 h-3.5 w-3.5" />}
+                    Replay recap
+                  </Button>
+                )}
                 <Button 
                   variant="outline" 
                   size="sm"
@@ -446,6 +480,16 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
                 >
                   <Edit className="h-3.5 w-3.5 mr-1.5" />
                   {activity.format === 'trivia' && !activity.completed ? 'Play Trivia' : activity.completed ? 'Edit Scores' : 'Enter Scores'}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSettingsFor(activity)}
+                  className="text-muted-foreground"
+                  aria-label={`${activity.name} settings`}
+                  title="Rename or change scoring"
+                >
+                  <Settings2 className="h-3.5 w-3.5" />
                 </Button>
                 <Button 
                   variant="ghost" 
@@ -471,6 +515,10 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
           onClose={() => setSelectedActivity(null)}
           onScoresUpdated={loadActivities}
         />
+      )}
+
+      {settingsFor && (
+        <ActivitySettingsDialog activity={settingsFor} onClose={() => setSettingsFor(null)} onSaved={loadActivities} />
       )}
 
       {/* Delete Confirmation Dialog */}

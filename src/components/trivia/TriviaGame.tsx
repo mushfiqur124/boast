@@ -242,7 +242,7 @@ const TriviaGame = ({
             <h3 className="text-sm font-semibold tracking-tight">How to play</h3>
             <div className="grid gap-2 sm:grid-cols-2">
               {([
-                { value: 'live', icon: Smartphone, title: 'Live on phones', body: 'Share a link, everyone picks their name and answers Kahoot-style.' },
+                { value: 'live', icon: Smartphone, title: 'Live on phones', body: 'Signed-in players join on their phones automatically; anyone else opens the link and taps their name. Answers Kahoot-style.' },
                 { value: 'host', icon: Mic, title: 'Host reads aloud', body: 'One screen. You read, reveal, and award each question.' },
               ] as const).map(o => (
                 <button

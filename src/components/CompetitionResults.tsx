@@ -7,6 +7,9 @@ import { toast } from "@/hooks/use-toast";
 import confetti from 'canvas-confetti';
 import { ordinal } from '@/lib/activityFormat';
 import Roast from '@/components/Roast';
+import { Avatar } from '@/components/avatar/Avatar';
+import { registerTeamColors } from '@/components/avatar/traits';
+import type { Json } from '@/integrations/supabase/types';
 
 interface Team {
   id: string;
@@ -16,6 +19,7 @@ interface Team {
   participants: Array<{
     id: string;
     name: string;
+    avatar?: Json | null;
   }>;
 }
 
@@ -156,6 +160,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
         participants: team.participants || []
       }));
 
+      registerTeamColors(formattedTeams.map(t => t.id));
       setTeams(formattedTeams);
 
       // Load activities
@@ -203,13 +208,12 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
         team_name: teams.find(t => t.id === score.team_id)?.name || ''
       })) || [];
 
-      // Find winning team (highest points earned)
-      const winningScore = scores.reduce((max, score) => 
-        score.points_earned > max.points_earned ? score : max, 
-        { points_earned: -1000, team_id: null }
-      );
-
-      const winnerTeam = teams.find(t => t.id === winningScore.team_id);
+      // Winning team: the single highest points total. A level top (a tie) has no winner.
+      const totals = new Map<string, number>();
+      for (const s of scores) if (s.team_id) totals.set(s.team_id, (totals.get(s.team_id) ?? 0) + (s.points_earned ?? 0));
+      const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+      const tied = ranked.length > 1 && ranked[0][1] === ranked[1][1];
+      const winnerTeam = ranked.length && !tied ? teams.find(t => t.id === ranked[0][0]) : undefined;
 
       winners.push({
         activity,
@@ -368,6 +372,9 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
     );
   }
 
+  const avatarOf = (participantId: string) =>
+    teams.flatMap(t => t.participants).find(p => p.id === participantId)?.avatar ?? null;
+
   return (
     <div className="min-h-screen page-bg px-4 py-10 sm:px-6">
       <div className="mx-auto max-w-5xl space-y-6">
@@ -393,6 +400,16 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
               <h1 className="break-words text-5xl font-semibold tracking-tight sm:text-6xl">
                 {winningTeam.name}
               </h1>
+              {winningTeam.participants.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-2" data-testid="champion-avatars">
+                  {winningTeam.participants.map(p => (
+                    <div key={p.id} className="flex w-20 flex-col items-center gap-1">
+                      <Avatar traits={p.avatar} name={p.name} colorKey={winningTeam.id} size="lg" expression="happy" decorative />
+                      <span className="w-full truncate text-xs font-medium">{p.name}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="flex flex-col items-center gap-1">
                 <p className="font-mono text-4xl font-semibold tabular text-primary">
                   {winningTeam.total_score}
@@ -418,11 +435,14 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
                     Most valuable player
                   </p>
                   <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                      <CardTitle className="text-2xl font-semibold tracking-tight">
-                        {mvpResult.participant_name}
-                      </CardTitle>
-                      <p className="mt-1 text-sm text-muted-foreground">{mvpResult.team_name}</p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar traits={avatarOf(mvpResult.participant_id)} name={mvpResult.participant_name} colorKey={mvpResult.team_id} size="lg" expression="smug" decorative />
+                      <div className="min-w-0">
+                        <CardTitle className="text-2xl font-semibold tracking-tight">
+                          {mvpResult.participant_name}
+                        </CardTitle>
+                        <p className="mt-1 text-sm text-muted-foreground">{mvpResult.team_name}</p>
+                      </div>
                     </div>
                     <div className="text-right">
                       <p className="font-mono text-2xl font-semibold tabular text-primary">
@@ -498,8 +518,10 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
                               <Badge
                                 key={participant.id}
                                 variant={participant.name === team.captain ? "default" : "secondary"}
+                                className="gap-1 py-0.5 pl-0.5"
                               >
-                                {participant.name === team.captain && <Crown className="mr-1 h-3 w-3" />}
+                                <Avatar traits={participant.avatar} name={participant.name} colorKey={team.id} size={20} decorative />
+                                {participant.name === team.captain && <Crown className="h-3 w-3" />}
                                 {participant.name}
                               </Badge>
                             ))}
@@ -530,7 +552,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
               </CardHeader>
               <CardContent className="p-5 pt-0">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {activityWinners.map(({ activity, winnerTeam }) => (
+                  {activityWinners.map(({ activity, winnerTeam, scores }) => (
                     <div
                       key={activity.id}
                       className="rounded-lg border border-border bg-surface-2 px-3 py-2.5"
@@ -542,7 +564,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
                           <span className="truncate">{winnerTeam.name}</span>
                         </p>
                       ) : (
-                        <p className="mt-1 text-sm text-muted-foreground">No winner recorded</p>
+                        <p className="mt-1 text-sm text-muted-foreground">{scores.length > 1 ? 'Tie' : 'No winner recorded'}</p>
                       )}
                     </div>
                   ))}
@@ -575,7 +597,8 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
 
                               return playersAtRank.map((result) => (
                                 <div key={result.participant_id} className="mb-2 w-28 text-center">
-                                  <div className="mb-2 space-y-0.5 px-1">
+                                  <div className="mb-2 flex flex-col items-center space-y-0.5 px-1">
+                                    <Avatar traits={avatarOf(result.participant_id)} name={result.participant_name} colorKey={result.team_id} size={rank === 1 ? 'lg' : 'md'} expression={rank === 1 ? 'happy' : undefined} className="mb-1" decorative />
                                     <p className="truncate text-sm font-semibold" title={result.participant_name}>
                                       {result.participant_name}
                                     </p>
@@ -616,6 +639,7 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
                                       <span className="w-5 font-mono text-xs tabular text-muted-foreground">
                                         {result.rank}
                                       </span>
+                                      <Avatar traits={avatarOf(result.participant_id)} name={result.participant_name} colorKey={result.team_id} size="sm" decorative />
                                       <div className="min-w-0">
                                         <p className="truncate text-sm font-medium">{result.participant_name}</p>
                                         <p className="truncate text-xs text-muted-foreground">{result.team_name}</p>

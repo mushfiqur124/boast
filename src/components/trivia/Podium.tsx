@@ -2,6 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Crown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Avatar } from '@/components/avatar/Avatar';
+import { AvatarRig, type Expression, type Pose } from '@/components/avatar/AvatarRig';
+import { parseTraits } from '@/components/avatar/traits';
 import { PODIUM_TIMING, fireConfetti } from './podiumFx';
 
 export interface PodiumEntry {
@@ -11,6 +14,30 @@ export interface PodiumEntry {
   points: number;
   correct: number;
   rank: number;
+  /** participants.avatar: shown standing on the block; initials when missing. */
+  avatar?: unknown;
+  /** Team id, for the fallback colour. */
+  colorKey?: string | null;
+}
+
+/** How each place celebrates (by actual, possibly tied, rank). */
+const CELEBRATE: Record<1 | 2 | 3, { pose: Pose; expression: Expression }> = {
+  1: { pose: 'cheer', expression: 'happy' },
+  2: { pose: 'hips', expression: 'smug' },
+  3: { pose: 'shrug', expression: 'neutral' },
+};
+
+function PodiumFigure({ entry, place }: { entry: PodiumEntry; place: 1 | 2 | 3 }) {
+  const traits = parseTraits(entry.avatar);
+  const mood = CELEBRATE[Math.min(entry.rank, 3) as 1 | 2 | 3];
+  if (!traits) {
+    return <Avatar name={entry.name} colorKey={entry.colorKey} size={entry.rank === 1 ? 'xl' : 'lg'} className="mb-2" decorative />;
+  }
+  return (
+    <div className="-mb-1" data-testid="podium-figure">
+      <AvatarRig traits={traits} pose={mood.pose} expression={mood.expression} facing={place === 3 ? 'left' : 'right'} size={entry.rank === 1 ? 168 : 128} />
+    </div>
+  );
 }
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -84,9 +111,10 @@ export default function Podium({ entries, onDone, instant = false }: { entries: 
       >
         {columns.map(({ place, entry, step }) => {
           const visible = !!entry && shown >= step;
-          // Height follows the slot; colour, label and crown follow the actual (possibly tied) rank.
-          const height = PLACE[place].height;
+          // Height, colour, label and crown all follow the actual (possibly tied) rank, so two
+          // players tied on 2nd stand on equal blocks. Empty slots keep their slot's height.
           const p = PLACE[Math.min(entry?.rank ?? place, 3) as 1 | 2 | 3];
+          const height = p.height;
           return (
             <div key={place} className="flex flex-col items-center justify-end">
               {entry && (
@@ -95,6 +123,7 @@ export default function Podium({ entries, onDone, instant = false }: { entries: 
                   data-testid={`podium-${place}`}
                 >
                   {entry.rank === 1 && <Crown className={cn('mb-1 h-8 w-8 text-[#ffb81c] sm:h-10 sm:w-10', !still && 'animate-crown-drop')} />}
+                  <PodiumFigure entry={entry} place={place} />
                   <span className="max-w-full truncate text-lg font-extrabold tracking-tight sm:text-2xl">{entry.name}</span>
                   {entry.team && <span className="max-w-full truncate text-xs text-muted-foreground">{entry.team}</span>}
                   <span className="tabular mt-1 font-mono text-sm font-semibold sm:text-base">{entry.points.toLocaleString()}</span>

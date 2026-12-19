@@ -80,8 +80,9 @@ const AiTake = ({ competitionId, refreshKey }: AiTakeProps) => {
         setError(null);
       } catch (e) {
         if (id !== requestId.current) return;
-        const msg = e instanceof Error ? e.message : 'Commentary is unavailable right now.';
-        setError(msg === 'Failed to fetch' ? 'Could not reach the commentary desk.' : msg);
+        // The raw reason is for the console; the admin just gets a friendly line.
+        console.warn('KD commentary failed:', e);
+        setError("KD is off the clock right now. Try again in a bit.");
         setStatus('error');
       } finally {
         if (id === requestId.current) setRefreshing(false);
@@ -128,7 +129,7 @@ const AiTake = ({ competitionId, refreshKey }: AiTakeProps) => {
     return (
       <div className="flex items-start justify-between gap-3 text-sm text-muted-foreground">
         <p className="min-w-0 break-words">
-          <span className="font-medium text-foreground/80">Commentary unavailable.</span> {error}
+          <span className="font-medium text-foreground/80">No commentary yet.</span> {error}
         </p>
         <Button
           variant="ghost"

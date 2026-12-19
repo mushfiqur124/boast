@@ -1,13 +1,20 @@
 // Player view for live trivia: open the shared link, pick your name, answer on your phone.
+// Players signed in to the player site (/p/<CODE>) skip the picker: their seat is claimed
+// automatically with their session. PlayerHome also embeds this page (onHome).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { Check, Crown, Loader2, X } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Check, Crown, Loader2, X } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
+import { claimTriviaSeat, usePlayerSession } from '@/lib/playerSession';
+import type { Json } from '@/integrations/supabase/types';
+import { Avatar } from '@/components/avatar/Avatar';
+import { registerTeamColors } from '@/components/avatar/traits';
+import { LiveRecapListener } from '@/components/recap/LiveRecapListener';
 import { AnswerShape } from '@/components/trivia/AnswerShape';
 import { PODIUM_TIMING, fireConfetti } from '@/components/trivia/podiumFx';
 import { ThemeBackdrop } from '@/components/theme/theme';
@@ -25,6 +32,7 @@ interface Participant {
   id: string;
   name: string;
   team_id: string;
+  avatar: Json | null;
 }
 
 const seatKey = (sessionId: string) => `boast:play:${deviceId()}:${sessionId}`;
@@ -61,9 +69,16 @@ const writeSeat = (sessionId: string, participantId: string | null) => {
   }
 };
 
-const Play = () => {
+const PlayGame = ({ onHome }: { onHome?: () => void }) => {
   const { code } = useParams();
   const device = useMemo(() => deviceId(), []);
+  // Signed in on the player site: this phone plays as that participant, no picker.
+  const playerSession = usePlayerSession(code);
+  const signedInId = playerSession.status === 'signed_in' ? playerSession.identity?.participantId ?? null : null;
+  const playerToken = signedInId ? playerSession.token : null;
+  const signedInRef = useRef<string | null>(null);
+  signedInRef.current = signedInId;
+  const [joining, setJoining] = useState(false);
   const [loading, setLoading] = useState(true);
   const [competition, setCompetition] = useState<{ id: string; name: string; theme: string } | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
@@ -98,9 +113,10 @@ const Play = () => {
       ]);
       const ids = (teamRows ?? []).map(t => t.id);
       const { data: parts } = ids.length
-        ? await supabase.from('participants').select('id, name, team_id').in('team_id', ids).order('name')
+        ? await supabase.from('participants').select('id, name, team_id, avatar').in('team_id', ids).order('name')
         : { data: [] as Participant[] };
       setCompetition(comp);
+      registerTeamColors((teamRows ?? []).map(t => t.id));
       setTeams(teamRows ?? []);
       setParticipants(parts ?? []);
       setClockOffset(offset);
@@ -170,10 +186,16 @@ const Play = () => {
     if (seat) {
       // Someone else took over this seat on another phone.
       writeSeat(sessionId, null);
+      if (signedInRef.current) {
+        setNotice("You're playing on another phone right now.");
+        return;
+      }
       writeLast(competitionId, null);
       setNotice('You were signed in on another phone. Pick your name to play here instead.');
       return;
     }
+    // Signed-in players are seated by their session (below), not by the last-played guess.
+    if (signedInRef.current) return;
     // A new game: rejoin as whoever this phone played as last time, if that seat is free.
     const last = readLast(competitionId);
     if (last && !autoJoinTried.current.has(sessionId) && !data.some(p => p.participant_id === last)) {
@@ -205,6 +227,44 @@ const Play = () => {
       supabase.removeChannel(channel);
     };
   }, [sessionId, device, fetchPlayers]);
+
+  // ---------- Signed-in players: take my own seat ----------
+  const sessionStatus = session?.status;
+  const claimAsSignedIn = useCallback(async () => {
+    if (!sessionId || !competitionId || !playerToken || !signedInId) return;
+    setJoining(true);
+    try {
+      const result = await claimTriviaSeat(playerToken, sessionId);
+      if (result === 'ok') {
+        writeSeat(sessionId, signedInId);
+        writeLast(competitionId, signedInId);
+        setMe(signedInId);
+        setNotice('');
+        fetchPlayers();
+      } else if (result === 'signed_out') {
+        playerSession.refresh();
+      } else {
+        setNotice('Could not join this game. Ask the host to check your team.');
+      }
+    } catch (error) {
+      console.error('Error joining trivia:', error);
+      setNotice('Could not join. Check your connection and try again.');
+    } finally {
+      setJoining(false);
+    }
+    // playerSession.refresh is stable per competition code.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, competitionId, playerToken, signedInId, fetchPlayers]);
+
+  // Once per game: a later takeover from another phone is respected (no ping-pong).
+  const seatedFor = useRef(new Set<string>());
+  useEffect(() => {
+    if (!sessionId || !signedInId || !playerToken || sessionStatus === 'finished') return;
+    const key = `${sessionId}:${signedInId}`;
+    if (seatedFor.current.has(key)) return;
+    seatedFor.current.add(key);
+    claimAsSignedIn();
+  }, [sessionId, signedInId, playerToken, sessionStatus, claimAsSignedIn]);
 
   // My answer for the live question survives a reload.
   const index = session?.question_index ?? -1;
@@ -330,7 +390,7 @@ const Play = () => {
       setMyChoice(null);
       if (data === 'late') setNotice("Time's up. That one didn't count.");
       else if (data === 'not_joined') {
-        setNotice('Someone else joined as you on another phone. Pick your name again.');
+        setNotice(signedInRef.current ? "You're playing on another phone right now." : 'Someone else joined as you on another phone. Pick your name again.');
         fetchPlayers();
       } else setNotice('That question is closed.');
     } catch (error) {
@@ -343,7 +403,7 @@ const Play = () => {
   };
 
   // ---------- Render ----------
-  if (loading) {
+  if (loading || playerSession.status === 'loading') {
     return (
       <Screen>
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -361,7 +421,7 @@ const Play = () => {
   }
   if (!session) {
     return (
-      <Screen title={competition.name}>
+      <Screen title={competition.name} onHome={onHome}>
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
         <h1 className="mt-4 text-2xl font-semibold tracking-tight">Waiting for the host</h1>
         <p className="mt-2 text-sm text-muted-foreground">Trivia hasn't started yet. Keep this page open and it will appear here.</p>
@@ -380,9 +440,35 @@ const Play = () => {
   if (!meP) {
     if (session.status === 'finished') {
       return (
-        <Screen title={competition.name}>
+        <Screen title={competition.name} onHome={onHome}>
           <h1 className="text-2xl font-semibold tracking-tight">This game is over</h1>
           <p className="mt-2 text-sm text-muted-foreground">Wait here for the host to start the next one.</p>
+        </Screen>
+      );
+    }
+    if (signedInId && playerSession.identity) {
+      // Signed in: no picker. Either we're taking the seat, or another phone has it.
+      return (
+        <Screen title={competition.name} onHome={onHome}>
+          {joining || !notice ? (
+            <>
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <h1 className="mt-4 text-2xl font-semibold tracking-tight">Joining as {playerSession.identity.name}</h1>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-semibold tracking-tight">{notice}</h1>
+              <p className="mt-2 text-sm text-muted-foreground">Move the game to this phone? The other one stops playing.</p>
+              <button
+                type="button"
+                data-testid="play-here"
+                onClick={claimAsSignedIn}
+                className="mt-6 rounded-xl bg-primary px-6 py-3 text-base font-semibold text-primary-foreground"
+              >
+                Play on this phone
+              </button>
+            </>
+          )}
         </Screen>
       );
     }
@@ -392,7 +478,10 @@ const Play = () => {
         <div className="mx-auto w-full max-w-md px-5 py-8">
           <p className="eyebrow">{competition.name}</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Who are you?</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Tap your name to join the trivia.</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Tap your name to join the trivia.{' '}
+            <Link to={`/p/${code}`} className="font-medium text-foreground underline underline-offset-2">Got a player code? Sign in</Link>
+          </p>
           {notice && <p className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{notice}</p>}
           <div className="mt-6 space-y-6">
             {teams.map(team => (
@@ -413,7 +502,10 @@ const Play = () => {
                           taken ? 'border-border bg-surface-2 text-muted-foreground' : 'border-border bg-card hover:border-primary/40 hover:bg-primary/5',
                         )}
                       >
-                        <span className="truncate">{p.name}</span>
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Avatar traits={p.avatar} name={p.name} colorKey={p.team_id} size="sm" decorative />
+                          <span className="truncate">{p.name}</span>
+                        </span>
                         {taken && <span className="shrink-0 text-[10px] font-medium uppercase tracking-wider">Joined</span>}
                       </button>
                     );
@@ -443,15 +535,21 @@ const Play = () => {
 
   const header = (
     <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-      <div className="min-w-0">
+      <Avatar traits={meP.avatar} name={meP.name} colorKey={meP.team_id} size="md" decorative />
+      <div className="min-w-0 flex-1">
         <p data-testid="me-name" className="truncate text-sm font-semibold tracking-tight">{meP.name}</p>
         <p className="truncate text-xs text-muted-foreground">{myTeam?.name}</p>
       </div>
       <div className="flex items-center gap-3">
+        {onHome && (
+          <button type="button" onClick={onHome} className="text-xs font-medium text-muted-foreground hover:text-foreground" data-testid="play-home">
+            Scoreboard
+          </button>
+        )}
         <span data-testid="my-points" className="tabular rounded-full bg-secondary px-3 py-1 font-mono text-sm font-semibold">
           {(myEntry?.points ?? 0).toLocaleString()}
         </span>
-        {session.status === 'lobby' && (
+        {session.status === 'lobby' && !signedInId && (
           <button type="button" onClick={leave} className="text-xs font-medium text-muted-foreground hover:text-foreground">
             Not you?
           </button>
@@ -467,8 +565,11 @@ const Play = () => {
     return (
       <PlayerFrame header={header}>
         <div data-testid="play-lobby" className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-success/10 text-success">
-            <Check className="h-7 w-7" />
+          <div className="relative">
+            <Avatar traits={meP.avatar} name={meP.name} colorKey={meP.team_id} size="2xl" decorative />
+            <span className="absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full border-2 border-background bg-success text-white">
+              <Check className="h-5 w-5" />
+            </span>
           </div>
           <h1 className="mt-4 text-2xl font-semibold tracking-tight">You're in</h1>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -510,8 +611,11 @@ const Play = () => {
       <PlayerFrame header={header}>
         <div data-testid="play-finished" className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-8 text-center">
           <div className={cn('flex flex-col items-center gap-3', animate && 'animate-podium-pop')}>
-            <div className={cn('flex h-24 w-24 flex-col items-center justify-center rounded-2xl', medal.block)}>
-              <span className="font-mono text-4xl font-black">#{place}</span>
+            <div className="relative">
+              <Avatar traits={meP.avatar} name={meP.name} colorKey={meP.team_id} size="2xl" expression={place <= 3 && (myEntry?.points ?? 0) > 0 ? 'happy' : 'sad'} decorative />
+              <span className={cn('absolute -bottom-2 -right-3 flex h-12 min-w-[3rem] items-center justify-center rounded-xl px-2', medal.block)}>
+                <span className="font-mono text-xl font-black">#{place}</span>
+              </span>
             </div>
             <h1 className="text-3xl font-extrabold tracking-tight">{medal.title}</h1>
             <p className="text-sm text-muted-foreground">
@@ -533,6 +637,16 @@ const Play = () => {
               ))}
             </div>
           </div>
+          {onHome && (
+            <button
+              type="button"
+              onClick={onHome}
+              data-testid="play-back-home"
+              className="rounded-xl bg-primary px-6 py-3 text-base font-semibold text-primary-foreground"
+            >
+              Back to the scoreboard
+            </button>
+          )}
         </div>
       </PlayerFrame>
     );
@@ -633,10 +747,32 @@ const Play = () => {
   );
 };
 
-function Screen({ title, children }: { title?: string; children: React.ReactNode }) {
+/** /play/<CODE>: the trivia game, plus recaps popping up live when the host saves results
+ *  (PlayerHome embeds the game with onHome and shows recaps itself). */
+const Play = ({ onHome }: { onHome?: () => void } = {}) => {
+  const { code } = useParams();
   return (
-    <div className="flex min-h-[100dvh] flex-col items-center justify-center page-bg px-6 text-center">
+    <>
+      <PlayGame onHome={onHome} />
+      {!onHome && code && <LiveRecapListener competitionCode={code} />}
+    </>
+  );
+};
+
+function Screen({ title, children, onHome }: { title?: string; children: React.ReactNode; onHome?: () => void }) {
+  return (
+    <div className="relative flex min-h-[100dvh] flex-col items-center justify-center page-bg px-6 text-center">
       <ThemeBackdrop />
+      {onHome && (
+        <button
+          type="button"
+          onClick={onHome}
+          data-testid="play-home"
+          className="absolute left-4 top-4 flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" /> Scoreboard
+        </button>
+      )}
       {title && <p className="eyebrow mb-6">{title}</p>}
       {children}
     </div>

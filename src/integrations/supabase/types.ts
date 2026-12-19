@@ -17,6 +17,8 @@ export type Database = {
       }
       activities: {
         Row: {
+          individual_bonuses: boolean
+          lineup: Json | null
           competition_id: string
           completed: boolean
           created_at: string
@@ -28,6 +30,8 @@ export type Database = {
           winner: string | null
         }
         Insert: {
+          individual_bonuses?: boolean
+          lineup?: Json | null
           competition_id: string
           completed?: boolean
           created_at?: string
@@ -39,6 +43,8 @@ export type Database = {
           winner?: string | null
         }
         Update: {
+          individual_bonuses?: boolean
+          lineup?: Json | null
           competition_id?: string
           completed?: boolean
           created_at?: string
@@ -88,6 +94,9 @@ export type Database = {
       }
       matches: {
         Row: {
+          player1b_id: string | null
+          player2b_id: string | null
+          stage: string
           activity_id: string
           created_at: string
           id: string
@@ -96,6 +105,9 @@ export type Database = {
           winner_id: string
         }
         Insert: {
+          player1b_id?: string | null
+          player2b_id?: string | null
+          stage?: string
           activity_id: string
           created_at?: string
           id?: string
@@ -104,6 +116,9 @@ export type Database = {
           winner_id: string
         }
         Update: {
+          player1b_id?: string | null
+          player2b_id?: string | null
+          stage?: string
           activity_id?: string
           created_at?: string
           id?: string
@@ -123,18 +138,22 @@ export type Database = {
       }
       participants: {
         Row: {
+          avatar: Json | null
           created_at: string
           id: string
           name: string
           team_id: string
         }
         Insert: {
+          avatar?: Json | null
           created_at?: string
           id?: string
           name: string
           team_id: string
         }
         Update: {
+          /** Only player_save_avatar may change it; a direct update is rejected. */
+          avatar?: Json | null
           created_at?: string
           id?: string
           name?: string
@@ -146,6 +165,51 @@ export type Database = {
             columns: ["team_id"]
             isOneToOne: false
             referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recaps: {
+        Row: {
+          activity_id: string | null
+          caption: string | null
+          competition_id: string
+          created_at: string
+          id: string
+          kind: string
+          payload: Json
+        }
+        Insert: {
+          activity_id?: string | null
+          caption?: string | null
+          competition_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          payload?: Json
+        }
+        Update: {
+          activity_id?: string | null
+          caption?: string | null
+          competition_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          payload?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recaps_activity_id_fkey"
+            columns: ["activity_id"]
+            isOneToOne: false
+            referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recaps_competition_id_fkey"
+            columns: ["competition_id"]
+            isOneToOne: false
+            referencedRelation: "competitions"
             referencedColumns: ["id"]
           },
         ]
@@ -474,6 +538,50 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_player_logins: {
+        Args: { p_competition_id: string }
+        Returns: {
+          code: string
+          last_seen_at: string | null
+          name: string
+          participant_id: string
+          sessions: number
+          team_id: string
+          team_name: string
+        }[]
+      }
+      admin_reset_player_code: {
+        Args: { p_participant_id: string }
+        Returns: string | null
+      }
+      player_claim_trivia: {
+        Args: { p_device: string; p_session: string; p_token: string }
+        Returns: string
+      }
+      player_login: {
+        Args: { p_competition_code: string; p_device?: string; p_login_code: string }
+        Returns: { competition_id: string; participant_id: string; token: string }[]
+      }
+      player_logout: {
+        Args: { p_token: string }
+        Returns: undefined
+      }
+      player_save_avatar: {
+        Args: { p_avatar: Json | null; p_token: string }
+        Returns: boolean
+      }
+      player_session: {
+        Args: { p_token: string }
+        Returns: {
+          avatar: Json | null
+          competition_code: string
+          competition_id: string
+          name: string
+          participant_id: string
+          team_id: string
+          team_name: string
+        }[]
+      }
       trivia_claim_player: {
         Args: {
           p_device: string
