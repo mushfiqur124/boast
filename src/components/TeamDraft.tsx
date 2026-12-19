@@ -1,9 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Crown, Coins, Sparkles, X } from "lucide-react";
+import { Plus, Crown, Coins, Sparkles, MoreHorizontal, Pencil, Trash2, ArrowRightLeft, Check, UserMinus } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -39,7 +56,22 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
   const [showConfetti, setShowConfetti] = useState(false);
   const [draftComplete, setDraftComplete] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [editMode, setEditMode] = useState(false);
+  // Inline rename: which item is being renamed, and the text so far
+  const [renaming, setRenaming] = useState<{ kind: 'team' | 'player' | 'pool'; id: string; teamId?: string; value: string } | null>(null);
+  const [pendingRemoval, setPendingRemoval] = useState<{ member: Participant; teamId: string } | null>(null);
+  const [lateAddNames, setLateAddNames] = useState<Record<string, string>>({});
+  const renameCommitted = useRef(false);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+
+  // Focus and select the rename box once any menu that opened it has finished closing
+  useEffect(() => {
+    if (!renaming) return;
+    const timer = setTimeout(() => {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [renaming?.kind, renaming?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   
   // New state for team heads/tails selection
   const [teamSelectionPhase, setTeamSelectionPhase] = useState(true);
@@ -117,6 +149,10 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
 
   const addParticipant = () => {
     if (!newParticipantName.trim()) return;
+    if (nameTaken(newParticipantName)) {
+      toast({ title: "Name already taken", description: `There's already a player called ${newParticipantName.trim()}`, variant: "destructive" });
+      return;
+    }
     
     const newParticipant: Participant = {
       id: Date.now().toString(),
@@ -153,14 +189,16 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
       if (error) throw error;
 
       // Add the captain as a participant in the team
-      const { error: participantError } = await supabase
+      const { data: captainRow, error: participantError } = await supabase
         .from('participants')
         .insert([
           {
             team_id: teamData.id,
             name: participant.name
           }
-        ]);
+        ])
+        .select()
+        .single();
 
       if (participantError) throw participantError;
 
@@ -168,7 +206,7 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
         id: teamData.id,
         name: teamData.name,
         captain: teamData.captain,
-        participants: [{ id: 'captain', name: participant.name, team_id: teamData.id }]
+        participants: [{ id: captainRow.id, name: participant.name, team_id: teamData.id }]
       };
 
       const updatedTeams = [...teams, newTeam];
@@ -400,47 +438,310 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
     }
   };
 
-  const removeParticipant = async (participantId: string, participantName: string) => {
-    // Don't allow removing captains
-    const isCaptain = teams.some(team => team.captain === participantName);
-    if (isCaptain) {
-      toast({
-        title: "Cannot Remove Captain",
-        description: "Team captains cannot be removed",
-        variant: "destructive",
-      });
+  // ---------- Team management ----------
+
+  const fail = (title: string, description: string) =>
+    toast({ title, description, variant: "destructive" });
+
+  // Names identify captains and players across the app, so keep them unique (case-insensitive)
+  function nameTaken(name: string, exceptId?: string) {
+    const target = name.trim().toLowerCase();
+    return [...participants, ...teams.flatMap(t => t.participants)]
+      .some(p => p.id !== exceptId && p.name.trim().toLowerCase() === target);
+  }
+
+  const savePool = (updated: Participant[]) => {
+    setParticipants(updated);
+    localStorage.setItem(`unassigned_participants_${competitionCode}`, JSON.stringify(updated));
+  };
+
+  const recalculateTeamTotals = async () => {
+    for (const team of teams) {
+      const { data } = await supabase.from('scores').select('points_earned').eq('team_id', team.id);
+      const total = (data || []).reduce((sum, s) => sum + s.points_earned, 0);
+      await supabase.from('teams').update({ total_score: total }).eq('id', team.id);
+    }
+  };
+
+  // Activity winners are stored by team name, so carry them over on a rename
+  const renameTeamEverywhere = async (teamId: string, oldName: string, newName: string) => {
+    const { error } = await supabase.from('teams').update({ name: newName }).eq('id', teamId);
+    if (error) throw error;
+    await supabase
+      .from('activities')
+      .update({ winner: newName })
+      .eq('competition_id', competitionId)
+      .eq('winner', oldName);
+  };
+
+  const renameTeam = async (teamId: string, newName: string) => {
+    const team = teams.find(t => t.id === teamId);
+    const name = newName.trim();
+    if (!team || !name || name === team.name) return;
+    if (teams.some(t => t.id !== teamId && t.name.trim().toLowerCase() === name.toLowerCase())) {
+      fail("Name already taken", "The other team already has that name");
       return;
     }
-
     try {
-      // Remove from database
-      const { error } = await supabase
-        .from('participants')
-        .delete()
-        .eq('id', participantId);
+      await renameTeamEverywhere(teamId, team.name, name);
+      setTeams(prev => prev.map(t => t.id === teamId ? { ...t, name } : t));
+    } catch (error) {
+      console.error('Error renaming team:', error);
+      fail("Error", "Failed to rename team");
+    }
+  };
 
+  const renamePlayer = async (teamId: string, memberId: string, newName: string) => {
+    const team = teams.find(t => t.id === teamId);
+    const member = team?.participants.find(p => p.id === memberId);
+    const name = newName.trim();
+    if (!team || !member || !name || name === member.name) return;
+    if (nameTaken(name, memberId)) {
+      fail("Name already taken", `There's already a player called ${name}`);
+      return;
+    }
+    try {
+      const { error } = await supabase.from('participants').update({ name }).eq('id', memberId);
       if (error) throw error;
-
-      // Update local state
-      const updatedTeams = teams.map(team => ({
-        ...team,
-        participants: team.participants.filter(p => p.id !== participantId)
+      const wasCaptain = team.captain === member.name;
+      if (wasCaptain) {
+        const { error: teamError } = await supabase.from('teams').update({ captain: name }).eq('id', teamId);
+        if (teamError) throw teamError;
+      }
+      setTeams(prev => prev.map(t => t.id !== teamId ? t : {
+        ...t,
+        captain: wasCaptain ? name : t.captain,
+        participants: t.participants.map(p => p.id === memberId ? { ...p, name } : p),
       }));
+    } catch (error) {
+      console.error('Error renaming player:', error);
+      fail("Error", "Failed to rename player");
+    }
+  };
 
-      setTeams(updatedTeams);
+  const renamePoolPlayer = (id: string, newName: string) => {
+    const name = newName.trim();
+    if (!name) return;
+    if (nameTaken(name, id)) {
+      fail("Name already taken", `There's already a player called ${name}`);
+      return;
+    }
+    savePool(participants.map(p => p.id === id ? { ...p, name } : p));
+  };
 
-      toast({
-        title: "Participant Removed",
-        description: `${participantName} has been removed from the team`,
-      });
+  const removePoolPlayer = (id: string) => {
+    savePool(participants.filter(p => p.id !== id));
+  };
+
+  const makeTeamCaptain = async (teamId: string, member: Participant) => {
+    const team = teams.find(t => t.id === teamId);
+    if (!team || team.captain === member.name) return;
+    // Teams start out named after their captain; follow the new captain if the name was never changed
+    const followName = team.name === `Team ${team.captain}`
+      && !teams.some(t => t.id !== teamId && t.name === `Team ${member.name}`);
+    const newTeamName = followName ? `Team ${member.name}` : team.name;
+    try {
+      const { error } = await supabase.from('teams').update({ captain: member.name }).eq('id', teamId);
+      if (error) throw error;
+      if (followName) await renameTeamEverywhere(teamId, team.name, newTeamName);
+      setTeams(prev => prev.map(t => t.id === teamId ? { ...t, captain: member.name, name: newTeamName } : t));
+      toast({ title: "New captain", description: `${member.name} is now captain of ${newTeamName}` });
+    } catch (error) {
+      console.error('Error changing captain:', error);
+      fail("Error", "Failed to change captain");
+    }
+  };
+
+  const movePlayer = async (member: Participant, fromTeamId: string, toTeamId: string) => {
+    const from = teams.find(t => t.id === fromTeamId);
+    const to = teams.find(t => t.id === toTeamId);
+    if (!from || !to) return;
+    if (from.captain === member.name) {
+      fail("Can't move a captain", "Make someone else captain first");
+      return;
+    }
+    try {
+      const { error } = await supabase.from('participants').update({ team_id: toTeamId }).eq('id', member.id);
+      if (error) throw error;
+      setTeams(prev => prev.map(t => {
+        if (t.id === fromTeamId) return { ...t, participants: t.participants.filter(p => p.id !== member.id) };
+        if (t.id === toTeamId) return { ...t, participants: [...t.participants, { ...member, team_id: toTeamId }] };
+        return t;
+      }));
+      toast({ title: "Player moved", description: `${member.name} moved to ${to.name}. Points already earned stay with ${from.name}.` });
+    } catch (error) {
+      console.error('Error moving player:', error);
+      fail("Error", "Failed to move player");
+    }
+  };
+
+  // Removing a player deletes their individual scores and matches (cascade), so team totals are recalculated
+  const removePlayer = async (member: Participant, teamId: string) => {
+    const team = teams.find(t => t.id === teamId);
+    if (!team) return;
+    if (team.captain === member.name) {
+      fail("Can't remove a captain", "Make someone else captain first");
+      return;
+    }
+    try {
+      const { error } = await supabase.from('participants').delete().eq('id', member.id);
+      if (error) throw error;
+      setTeams(prev => prev.map(t => t.id === teamId ? { ...t, participants: t.participants.filter(p => p.id !== member.id) } : t));
+      await recalculateTeamTotals();
+      toast({ title: "Player removed", description: `${member.name} has been removed from ${team.name}` });
     } catch (error) {
       console.error('Error removing participant:', error);
-      toast({
-        title: "Error",
-        description: "Failed to remove participant",
-        variant: "destructive",
-      });
+      fail("Error", "Failed to remove player");
     }
+  };
+
+  // Before the draft starts, a captain pick can be undone: the team is deleted and the player goes back to the pool
+  const undoCaptain = async (team: Team) => {
+    try {
+      const { error } = await supabase.from('teams').delete().eq('id', team.id);
+      if (error) throw error;
+      setTeams(prev => prev.filter(t => t.id !== team.id));
+      savePool([...participants, { id: Date.now().toString(), name: team.captain }]);
+    } catch (error) {
+      console.error('Error removing captain:', error);
+      fail("Error", "Failed to remove captain");
+    }
+  };
+
+  // Late arrivals: add a player straight onto a team after the draft
+  const addPlayerToTeam = async (teamId: string) => {
+    const name = (lateAddNames[teamId] || '').trim();
+    if (!name) return;
+    if (nameTaken(name)) {
+      fail("Name already taken", `There's already a player called ${name}`);
+      return;
+    }
+    try {
+      const { data, error } = await supabase.from('participants').insert([{ team_id: teamId, name }]).select().single();
+      if (error) throw error;
+      setTeams(prev => prev.map(t => t.id === teamId ? { ...t, participants: [...t.participants, { id: data.id, name, team_id: teamId }] } : t));
+      setLateAddNames(prev => ({ ...prev, [teamId]: '' }));
+    } catch (error) {
+      console.error('Error adding player:', error);
+      fail("Error", "Failed to add player");
+    }
+  };
+
+  const startRename = (next: NonNullable<typeof renaming>) => {
+    renameCommitted.current = false;
+    setRenaming(next);
+  };
+
+  // Enter and the blur that follows both land here; only the first one counts
+  const commitRename = () => {
+    if (!renaming || renameCommitted.current) return;
+    renameCommitted.current = true;
+    const { kind, id, teamId, value } = renaming;
+    setRenaming(null);
+    if (kind === 'team') renameTeam(id, value);
+    else if (kind === 'player' && teamId) renamePlayer(teamId, id, value);
+    else if (kind === 'pool') renamePoolPlayer(id, value);
+  };
+
+  const renameInput = (className = '') => (
+    <Input
+      ref={renameInputRef}
+      value={renaming?.value || ''}
+      onChange={(e) => setRenaming(r => r && { ...r, value: e.target.value })}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commitRename();
+        if (e.key === 'Escape') setRenaming(null);
+      }}
+      onBlur={commitRename}
+      onClick={(e) => e.stopPropagation()}
+      className={`h-8 text-sm ${className}`}
+    />
+  );
+
+  const isRenaming = (kind: 'team' | 'player' | 'pool', id: string) =>
+    renaming?.kind === kind && renaming.id === id;
+
+  const teamHeading = (team: Team) => (
+    isRenaming('team', team.id) ? renameInput('max-w-[220px] font-semibold') : (
+      <button
+        className="group flex min-w-0 items-center gap-1.5 text-left"
+        onClick={() => startRename({ kind: 'team', id: team.id, value: team.name })}
+        title="Rename team"
+      >
+        <span className="truncate text-lg font-semibold tracking-tight">{team.name}</span>
+        <Pencil className="h-3 w-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 max-sm:opacity-60" />
+      </button>
+    )
+  );
+
+  // Captain first, then everyone else in draft order
+  const orderedMembers = (team: Team) => {
+    const captain = team.participants.find(p => p.name === team.captain);
+    const others = team.participants
+      .filter(p => p.name !== team.captain)
+      .filter((p, i, arr) => arr.findIndex(m => m.name === p.name) === i);
+    return captain ? [captain, ...others] : others;
+  };
+
+  const memberRow = (team: Team, member: Participant, pickNumber: number) => {
+    const isCaptain = member.name === team.captain;
+    const otherTeams = teams.filter(t => t.id !== team.id);
+    const canRestructure = draftComplete;
+    const canUndoCaptain = isCaptain && !draftActive && !draftComplete;
+    return (
+      <div key={member.id} className="flex items-center gap-3 py-2 text-sm">
+        <span className="flex w-5 justify-center font-mono text-xs tabular text-muted-foreground">
+          {isCaptain ? <Crown className="h-3.5 w-3.5 text-primary" /> : String(pickNumber).padStart(2, '0')}
+        </span>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {isRenaming('player', member.id) ? renameInput() : (
+            <span className="truncate font-medium">{member.name}</span>
+          )}
+          {isCaptain && <Badge variant="default" className="shrink-0">Captain</Badge>}
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" className="h-7 w-7 shrink-0 p-0 text-muted-foreground" aria-label={`Options for ${member.name}`}>
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52" onCloseAutoFocus={(e) => e.preventDefault()}>
+            <DropdownMenuItem onSelect={() => startRename({ kind: 'player', id: member.id, teamId: team.id, value: member.name })}>
+              <Pencil className="mr-2 h-4 w-4" /> Rename
+            </DropdownMenuItem>
+            {!isCaptain && (
+              <DropdownMenuItem onSelect={() => makeTeamCaptain(team.id, member)}>
+                <Crown className="mr-2 h-4 w-4" /> Make captain
+              </DropdownMenuItem>
+            )}
+            {!isCaptain && canRestructure && otherTeams.map(other => (
+              <DropdownMenuItem key={other.id} onSelect={() => movePlayer(member, team.id, other.id)}>
+                <ArrowRightLeft className="mr-2 h-4 w-4" /> Move to {other.name}
+              </DropdownMenuItem>
+            ))}
+            {!isCaptain && canRestructure && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  onSelect={() => setPendingRemoval({ member, teamId: team.id })}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" /> Remove from team
+                </DropdownMenuItem>
+              </>
+            )}
+            {canUndoCaptain && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => undoCaptain(team)}>
+                  <UserMinus className="mr-2 h-4 w-4" /> Remove as captain
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    );
   };
 
   if (loading) {
@@ -565,73 +866,70 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
         </DialogContent>
       </Dialog>
 
-      {/* Draft Complete Summary */}
+      {/* Remove player confirmation */}
+      <AlertDialog open={!!pendingRemoval} onOpenChange={(open) => !open && setPendingRemoval(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {pendingRemoval?.member.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Their individual scores and matches will be deleted and team totals recalculated. This can't be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => pendingRemoval && removePlayer(pendingRemoval.member, pendingRemoval.teamId)}
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Draft Complete: manage teams */}
       {draftComplete && (
-        <Card className="shadow-none">
-          <CardHeader className="p-5 pb-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="eyebrow">Draft</p>
-                <CardTitle className="mt-1 flex items-center gap-2 text-lg font-semibold tracking-tight">
-                  <Crown className="h-4 w-4 text-primary" />
-                  Draft complete
-                </CardTitle>
-              </div>
-              <Button
-                variant={editMode ? "default" : "outline"}
-                size="sm"
-                onClick={() => setEditMode(!editMode)}
-              >
-                {editMode ? "Done" : "Edit teams"}
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="p-5 pt-0">
-            <div className="grid gap-4 md:grid-cols-2">
-              {teams.map(team => (
-                <div key={team.id} className="rounded-xl border border-border bg-surface-2">
-                  <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-base font-semibold tracking-tight">{team.name}</h3>
-                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Crown className="h-3 w-3" />
-                        {team.captain}
-                      </p>
-                    </div>
+        <div className="space-y-4">
+          <div>
+            <p className="eyebrow">Teams</p>
+            <h2 className="mt-1 text-xl font-semibold tracking-tight">Rosters</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Tap a team name to rename it. Use <MoreHorizontal className="inline h-3.5 w-3.5" /> on a player to rename, make captain, move or remove.
+            </p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {teams.map(team => {
+              const members = orderedMembers(team);
+              return (
+                <Card key={team.id} className="shadow-none">
+                  <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+                    <div className="min-w-0 flex-1">{teamHeading(team)}</div>
                     <span className="shrink-0 font-mono text-xs tabular text-muted-foreground">
                       {team.participants.length} players
                     </span>
                   </div>
-                  <div className="flex flex-wrap gap-2 p-4">
-                    {team.participants
-                      .filter(member => member.name !== team.captain) // Don't show captain twice
-                      .filter((member, index, arr) =>
-                        arr.findIndex(m => m.name === member.name) === index // Remove duplicates by name
-                      )
-                      .map(member => (
-                        <div
-                          key={member.id}
-                          className="flex items-center gap-1 rounded-md border border-border bg-card py-1 pl-2.5 pr-1 text-sm"
-                        >
-                          <span className={editMode ? '' : 'pr-1.5'}>{member.name}</span>
-                          {editMode && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-6 w-6 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                              onClick={() => removeParticipant(member.id, member.name)}
-                            >
-                              <X className="h-3 w-3" />
-                            </Button>
-                          )}
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+                  <CardContent className="p-5 pt-2">
+                    <div className="divide-y divide-border">
+                      {members.map((member, i) => memberRow(team, member, i))}
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      <Input
+                        placeholder="Add a late arrival"
+                        value={lateAddNames[team.id] || ''}
+                        onChange={(e) => setLateAddNames(prev => ({ ...prev, [team.id]: e.target.value }))}
+                        onKeyDown={(e) => e.key === 'Enter' && addPlayerToTeam(team.id)}
+                        className="h-9"
+                      />
+                      <Button variant="outline" size="sm" className="h-9 w-9 shrink-0 p-0" onClick={() => addPlayerToTeam(team.id)} aria-label={`Add player to ${team.name}`}>
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {/* Draft Status */}
@@ -685,24 +983,39 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
                 <div className="flex flex-wrap gap-2">
                   {participants.map(participant => {
                     const canCaptain = !draftActive && teams.length < 2;
+                    if (isRenaming('pool', participant.id)) {
+                      return <div key={participant.id} className="w-40">{renameInput()}</div>;
+                    }
                     return (
                       <div
                         key={participant.id}
-                        className={`inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2.5 py-1.5 text-sm font-medium transition-colors ${
-                          canCaptain
-                            ? 'cursor-pointer hover:border-muted-foreground/30 hover:bg-accent'
-                            : draftActive
-                              ? 'cursor-default'
-                              : ''
-                        }`}
-                        onClick={() => {
-                          if (!draftActive && teams.length < 2) {
-                            makeCaptain(participant.id);
-                          }
-                        }}
+                        className="inline-flex items-center rounded-md border border-border bg-surface-2 text-sm font-medium"
                       >
-                        {canCaptain && <Crown className="h-3 w-3 text-muted-foreground" />}
-                        {participant.name}
+                        <button
+                          className={`inline-flex items-center gap-1.5 py-1.5 pl-2.5 pr-1 transition-colors ${
+                            canCaptain ? 'cursor-pointer hover:text-primary' : 'cursor-default'
+                          }`}
+                          onClick={() => canCaptain && makeCaptain(participant.id)}
+                          title={canCaptain ? 'Make captain' : undefined}
+                        >
+                          {canCaptain && <Crown className="h-3 w-3 text-muted-foreground" />}
+                          {participant.name}
+                        </button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button className="px-1.5 py-1.5 text-muted-foreground hover:text-foreground" aria-label={`Options for ${participant.name}`}>
+                              <MoreHorizontal className="h-3.5 w-3.5" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
+                            <DropdownMenuItem onSelect={() => startRename({ kind: 'pool', id: participant.id, value: participant.name })}>
+                              <Pencil className="mr-2 h-4 w-4" /> Rename
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => removePoolPlayer(participant.id)}>
+                              <Trash2 className="mr-2 h-4 w-4" /> Remove
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     );
                   })}
@@ -726,15 +1039,7 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3 border-b border-border p-5 pb-4">
-                      <div className="min-w-0">
-                        <CardTitle className="truncate text-lg font-semibold tracking-tight">
-                          {team.name}
-                        </CardTitle>
-                        <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                          <Crown className="h-3 w-3" />
-                          Captain: {team.captain}
-                        </p>
-                      </div>
+                      <div className="min-w-0 flex-1">{teamHeading(team)}</div>
                       <div className="flex shrink-0 flex-col items-end gap-1.5">
                         <span className="font-mono text-xs tabular text-muted-foreground">
                           {team.participants.length} players
@@ -748,16 +1053,7 @@ const TeamDraft = ({ competitionCode, competitionId }: { competitionCode: string
                     </div>
                     <CardContent className="p-5 pt-4">
                       <div className="divide-y divide-border">
-                        {team.participants
-                          .filter(member => member.name !== team.captain) // Don't show captain twice
-                          .map((member, i) => (
-                            <div key={member.id} className="flex items-center gap-3 py-2 text-sm">
-                              <span className="w-5 font-mono text-xs tabular text-muted-foreground">
-                                {String(i + 1).padStart(2, '0')}
-                              </span>
-                              <span className="font-medium">{member.name}</span>
-                            </div>
-                          ))}
+                        {orderedMembers(team).map((member, i) => memberRow(team, member, i))}
                         {team.participants.filter(member => member.name !== team.captain).length === 0 && (
                           <p className="py-2 text-sm text-muted-foreground">No picks yet</p>
                         )}
