@@ -20,7 +20,11 @@ const MAX_LANES = 5;
 const BACK_FLOOR = 452;
 const BACK_H = 150;
 /** Meeting points across the arena, front lane first. */
-const LANE_DX = [0, -120, 120, -230, 230];
+const LANE_DX = [0, -40, 40, -20, 20];
+/** Sideline spots (world x) and how far back they stand. */
+const SIDE_STEP = 44;
+const SIDE_SCALE = 0.62;
+const SIDE_LIFT = -40;
 
 type Gun = 'ak' | 'rpg' | 'semtex' | 'pistol';
 type Toy = 'noodle' | 'water' | 'spatula';
@@ -44,8 +48,9 @@ const first = (name: string) => (name.trim().split(/\s+/)[0] || name).toUpperCas
 const laneCount = (s: RecapScript) => Math.max(1, Math.min(MAX_LANES, s.heroes.length, s.victims.length));
 
 function laneGeom(k: number) {
-  const floor = 604 - k * 30;
-  const h = 228 - k * 16;
+  // Every fight happens centre stage, one at a time; the rest wait on the sidelines.
+  const floor = 600;
+  const h = 228;
   const u = h / 360;
   const xm = 360 + LANE_DX[k];
   const hx = xm - h * 0.62;
@@ -175,11 +180,11 @@ export const battle: SceneDef = {
       const hero = script.heroes[k];
       const victim = script.victims[k];
       out.push({
-        key: heroKey(k), actor: hero, x: g.hx, floor: g.floor, h: g.h, facing: 'right', z: 30 - k * 4, tag: true,
+        key: heroKey(k), actor: hero, x: g.hx, floor: g.floor, h: g.h, facing: 'right', z: 12 + k * 4, tag: true,
         props: [{ part: 'hand-r', node: <GunArt hx={partOrigins(hero.traits.build)['hand-r'][0]} kind={HERO_WEAPONS[k]} k={k} /> }],
       });
       out.push({
-        key: victimKey(k), actor: victim, x: g.vx, floor: g.floor, h: g.h, facing: 'left', z: 29 - k * 4, tag: true,
+        key: victimKey(k), actor: victim, x: g.vx, floor: g.floor, h: g.h, facing: 'left', z: 11 + k * 4, tag: true,
         props: [{ part: 'hand-r', node: <ToyArt hx={partOrigins(victim.traits.build)['hand-r'][0]} kind={VICTIM_WEAPONS[k]} /> }],
       });
     }
@@ -271,17 +276,15 @@ export const battle: SceneDef = {
     for (let k = 0; k < L; k++) {
       const g = laneGeom(k);
       const gun = HERO_WEAPONS[k];
-      const x = Math.max(30, Math.min(68, (g.xm / 720) * 100));
-      out.push({ id: `sfx${k}`, text: pickV(script, `s${k}`, SOUND_WORD[gun]), color: '#ffffff', burst: EXPLODES(gun) ? '#ff8a00' : '#e21b3c', x: Math.min(72, x + 8), y: 40, wy: g.chest.y - 60, size: EXPLODES(gun) ? 0.1 : 0.07, rot: k % 2 ? -8 : 8 });
+      out.push({ id: `sfx${k}`, text: pickV(script, `s${k}`, SOUND_WORD[gun]), color: '#ffffff', burst: EXPLODES(gun) ? '#ff8a00' : '#e21b3c', x: 64, y: 40, size: EXPLODES(gun) ? 0.11 : 0.08, rot: k % 2 ? -8 : 8 });
       out.push({
         id: `hit${k}`,
         text: `${first(script.heroes[k].name)} ${pickV(script, `v${k}`, VERBS[gun])} ${first(script.victims[k].name)}`,
         color: '#ffd23f',
         burst: null,
-        x,
-        y: 30,
-        wy: 150 + (k % 2) * 46,
-        size: 0.058,
+        x: 50,
+        y: 22,
+        size: 0.06,
         rot: k % 2 ? 5 : -5,
       });
     }
@@ -293,14 +296,26 @@ export const battle: SceneDef = {
     const L = laneCount(c.script);
     const fighters = Array.from({ length: L }, (_, k) => [heroKey(k), victimKey(k)]).flat();
 
-    // Charge in from both sides.
+    // Sideline spot for a fighter, as a move in their own facing frame.
+    const side = (k: number, hero: boolean) => {
+      const g = laneGeom(k);
+      const dx = hero ? 40 + k * SIDE_STEP - g.hx : -(680 - k * SIDE_STEP - g.vx);
+      return { x: dx, y: SIDE_LIFT, sx: SIDE_SCALE, sy: SIDE_SCALE };
+    };
+    const center = { x: 0, y: 0, sx: 1, sy: 1 };
+
+    // Charge in from both sides to the sidelines.
     const CHARGE = 1250;
-    fighters.forEach(k => c.move(k, { x: -440 }, 0, 1, EASE.linear));
-    fighters.forEach((k, i) => {
-      c.move(k, { x: 0 }, CHARGE + (i % 3) * 40, 700, EASE.out);
-      runCycle(c, k, CHARGE + (i % 3) * 40, 700, 240, 1.1);
-      c.expr(k, 'angry', CHARGE);
-    });
+    for (let k = 0; k < L; k++) {
+      for (const hero of [true, false]) {
+        const key = hero ? heroKey(k) : victimKey(k);
+        const spot = side(k, hero);
+        c.move(key, { ...spot, x: spot.x - 440 }, 0, 1, EASE.linear);
+        c.move(key, spot, CHARGE + k * 40, 700, EASE.out);
+        runCycle(c, key, CHARGE + k * 40, 700, 240, 1.1);
+        c.expr(key, 'angry', CHARGE);
+      }
+    }
     c.keys('xh').forEach((k, i) => c.hop(k, [{ y: -18 }, { y: 0 }], CHARGE + i * 80, 380, { iterations: 18, easing: EASE.inOut }));
     c.keys('xh').forEach(k => c.pose(k, 'cheer', CHARGE, 220, EASE.back));
     c.keys('xv').forEach(k => c.expr(k, 'nervous', CHARGE));
@@ -329,8 +344,16 @@ export const battle: SceneDef = {
       const g = laneGeom(k);
       const gun = HERO_WEAPONS[k];
       const lastLane = k === L - 1;
-      squareUp(c, H, CLASH + 120, T - CLASH);
-      squareUp(c, V, CLASH + 120, T - CLASH);
+      // This pair steps into the middle; the camera goes with them.
+      for (const key of [H, V]) {
+        c.move(key, center, T, 550, EASE.inOut);
+        runCycle(c, key, T, 550, 260, 1);
+        c.rot(key, { 'leg-l-upper': 0, 'leg-l-lower': 0, 'leg-r-upper': 0, 'leg-r-lower': 0, torso: 0 }, T + 560, 140, EASE.out);
+      }
+      c.cam(T, 550, { s: 1.4, x: g.xm - 360, y: g.floor - g.h * 0.5 - 384 }, EASE.inOut);
+      squareUp(c, H, T + 600, 700);
+      squareUp(c, V, T + 600, 700);
+      T += 1000;
 
       // The loser goes first... with a pool noodle or a water pistol. Nothing.
       c.rot(V, { 'arm-r-upper': -205, 'arm-r-lower': -10, torso: -10 }, T, 170, EASE.out);
@@ -341,7 +364,7 @@ export const battle: SceneDef = {
       c.expr(V, 'nervous', T + 360);
 
       // The winner aims.
-      const AIM = T + 420;
+      const AIM = T + 520;
       let HIT: number;
       if (gun === 'semtex') {
         // Overhand throw; it sticks to their chest and beeps three times.
@@ -352,64 +375,63 @@ export const battle: SceneDef = {
         c.show(bomb, AIM + 260, 1);
         const dx = g.chest.x - g.muzzle.x;
         const dy = g.chest.y - (g.muzzle.y - 30);
-        c.d.keys(bomb, [{ x: dx * 0.5, y: dy * 0.5 - 90, r: 200 }, { x: dx, y: dy, r: 360 }], AIM + 260, 420, { easing: EASE.inOut, offsets: [0.5] });
-        c.d.cue(AIM + 680, () => sfx('thud'), true);
-        c.expr(V, 'shocked', AIM + 700);
-        c.rot(V, { 'arm-l-upper': 160, 'arm-r-upper': -160, head: 14 }, AIM + 700, 160, EASE.back);
+        c.d.keys(bomb, [{ x: dx * 0.5, y: dy * 0.5 - 90, r: 200 }, { x: dx, y: dy, r: 360 }], AIM + 260, 650, { easing: EASE.inOut, offsets: [0.5] });
+        c.d.cue(AIM + 910, () => sfx('thud'), true);
+        c.expr(V, 'shocked', AIM + 930);
+        c.rot(V, { 'arm-l-upper': 160, 'arm-r-upper': -160, head: 14 }, AIM + 930, 160, EASE.back);
         for (let b = 0; b < 3; b++) {
-          const at = AIM + 800 + b * 260;
+          const at = AIM + 1100 + b * 380;
           c.d.keys(c.prop(`light${k}`), [{ sx: 1.8, sy: 1.8 }, { sx: 1, sy: 1 }], at, 180, { easing: EASE.out });
           c.d.cue(at, () => sfx('beep'), true);
         }
-        c.move(H, { x: -60 }, AIM + 820, 500, EASE.out);
-        c.rot(H, { 'arm-l-upper': 150, 'arm-r-upper': -150, 'arm-l-lower': 100, 'arm-r-lower': -100, head: 10 }, AIM + 900, 200, EASE.out);
-        HIT = AIM + 1600;
+        c.move(H, { x: -60 }, AIM + 1100, 500, EASE.out);
+        c.rot(H, { 'arm-l-upper': 150, 'arm-r-upper': -150, 'arm-l-lower': 100, 'arm-r-lower': -100, head: 10 }, AIM + 1150, 200, EASE.out);
+        HIT = AIM + 2300;
         c.hide(bomb, HIT, 1);
       } else {
         c.rot(H, { 'arm-r-upper': -95, 'arm-r-lower': -4, 'arm-l-upper': -60, 'arm-l-lower': -40, torso: -4 }, AIM, 200, EASE.back);
         c.expr(H, 'determined', AIM);
         c.d.cue(AIM, () => sfx('cock'), true);
-        const FIRE_AT = AIM + 320;
+        const FIRE_AT = AIM + 650;
         const muzzle = c.prop(`muzzle${k}`);
         if (gun === 'rpg') {
           c.show(muzzle, FIRE_AT, 1);
-          c.hide(muzzle, FIRE_AT + 140, 60);
+          c.hide(muzzle, FIRE_AT + 260, 120);
           c.hide(c.prop(`warhead${k}`), FIRE_AT, 1);
           c.move(H, { x: -26 }, FIRE_AT, 160, EASE.out);
           c.d.cue(FIRE_AT, () => sfx('rocket'), true);
           const rocket = c.prop(`rocket${k}`);
           c.show(rocket, FIRE_AT, 1);
-          c.d.keys(rocket, [{ x: g.chest.x - g.muzzle.x + 10, y: g.chest.y - g.muzzle.y }], FIRE_AT, 360, { easing: EASE.in });
-          HIT = FIRE_AT + 360;
+          c.d.keys(rocket, [{ x: g.chest.x - g.muzzle.x + 10, y: g.chest.y - g.muzzle.y }], FIRE_AT, 800, { easing: EASE.in });
+          c.expr(V, 'shocked', FIRE_AT + 200);
+          HIT = FIRE_AT + 800;
           c.hide(rocket, HIT, 1);
         } else {
           const shots = gun === 'ak' ? 5 : 2;
-          const gap = gun === 'ak' ? 80 : 200;
+          const gap = gun === 'ak' ? 170 : 420;
           c.props(`tracer${k}-`).forEach((el, i) => {
             const at = FIRE_AT + i * gap;
             c.show(muzzle, at, 1);
-            c.hide(muzzle, at + 50, 1);
+            c.hide(muzzle, at + 110, 1);
             c.d.cue(at, () => sfx('gunshot'), true);
             c.twKeys(H, 'arm-r-upper', [{ r: -104 }, { r: -95 }], at, gap * 0.8);
             c.show(el, at, 1);
-            c.d.keys(el, [{ x: g.chest.x - g.muzzle.x - 10, y: g.chest.y - g.muzzle.y + (i % 3) * 6 - 6 }], at, 120, { easing: EASE.linear });
-            c.hide(el, at + 120, 1);
+            c.d.keys(el, [{ x: g.chest.x - g.muzzle.x - 10, y: g.chest.y - g.muzzle.y + (i % 3) * 6 - 6 }], at, 280, { easing: EASE.linear });
+            c.hide(el, at + 280, 1);
             // Each round lands: a jolt.
-            c.hop(V, [{ x: -8, y: -4 }, { x: 0, y: 0 }], at + 120, gap * 0.8, { easing: EASE.out });
+            c.hop(V, [{ x: -10, y: -5 }, { x: 0, y: 0 }], at + 280, Math.min(160, gap * 0.8), { easing: EASE.out });
           });
-          HIT = FIRE_AT + (shots - 1) * gap + 120;
+          HIT = FIRE_AT + (shots - 1) * gap + 280;
         }
       }
 
       if (lastLane) {
         c.slowmo(HIT - 160, HIT + 420, 0.28);
-        c.cam(HIT - 200, 260, { s: 1.25, x: (g.xm - 360) * 0.6, y: -30 });
-        c.cam(HIT + 700, 500, { s: 1 });
       }
       c.shake(HIT, EXPLODES(gun) ? 30 : 16, EXPLODES(gun) ? 600 : 360);
       if (EXPLODES(gun) || lastLane) c.flash(HIT, EXPLODES(gun) ? '#ffe14d' : undefined);
-      c.impact(`sfx${k}`, HIT, 600);
-      c.impact(`hit${k}`, HIT + 260, 760);
+      c.impact(`sfx${k}`, HIT, 700);
+      c.impact(`hit${k}`, HIT + 300, 1100);
       if (EXPLODES(gun)) c.d.cue(HIT, () => sfx('explosion'), true);
       else c.d.cue(HIT, () => sfx('thud'), true);
 
@@ -452,12 +474,21 @@ export const battle: SceneDef = {
       c.rot(H, { torso: 0, head: -6, 'arm-l-upper': 10, 'arm-l-lower': -12 }, HIT + 320, 260);
       c.pose(H, 'flex', HIT + 520, 260, EASE.back);
       c.expr(H, 'smug', HIT + 520);
+      // ...then struts back to the sideline; the body slides off to the pile at the right
+      // so the next fight has a clean floor.
+      if (!lastLane) {
+        const pileX = 680 + (k % 3) * 26;
+        c.move(V, { x: -(pileX - g.vx), y: 64 + (k % 2) * 14, sx: 0.72, sy: 0.72 }, LAND + 700, 650, EASE.inOut);
+        c.move(H, side(k, true), LAND + 500, 600, EASE.inOut);
+        c.hop(H, [{ y: -10 }, { y: 0 }], LAND + 500, 200, { iterations: 3, easing: EASE.inOut });
+      }
       last = LAND;
-      T = HIT + (EXPLODES(gun) ? 380 : 260);
+      T = LAND + 700;
     }
 
     // Everyone on the winning side celebrates; the final word.
-    const END = last + 300;
+    const END = last + 600;
+    c.cam(last + 200, 500, { s: 1 });
     for (let k = 0; k < L; k++) celebrate(c, heroKey(k), END + k * 90);
     c.keys('xh').forEach((k, i) => celebrate(c, k, END + i * 70, 2));
     c.impact('win', END + 150, 1500);
