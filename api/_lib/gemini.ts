@@ -97,29 +97,56 @@ function mapError(error: unknown): never {
   throw new HttpError(502, `Gemini API error${status ? ` (${status})` : ''}. Try again.`);
 }
 
+/** Models to try in order: the configured one, then fallbacks for when it is overloaded or unavailable. */
+const modelChain = () => {
+  const fallbacks = (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.8-flash,gemini-3.5-flash-lite')
+    .split(',').map(m => m.trim()).filter(Boolean);
+  return [...new Set([geminiModel(), ...fallbacks])];
+};
+
+const statusOf = (error: unknown) =>
+  typeof (error as { status?: unknown })?.status === 'number' ? (error as { status: number }).status : undefined;
+
 async function run(options: GenerateOptions, responseFormat?: { schema: Record<string, unknown> }) {
   const ai = getClient();
+  const deadline = Date.now() + (options.timeoutMs ?? 50_000);
+  const models = modelChain();
   let interaction;
-  try {
-    interaction = await ai.interactions.create(
-      {
-        model: geminiModel(),
-        input: typeof options.input === 'string' ? options.input : toSteps(options.input),
-        system_instruction: options.system,
-        store: false,
-        generation_config: {
-          thinking_level: options.thinkingLevel ?? 'low',
-          ...(options.maxOutputTokens ? { max_output_tokens: options.maxOutputTokens } : {}),
+  let usedModel = models[0];
+  for (let i = 0; i < models.length; i++) {
+    usedModel = models[i];
+    const remaining = deadline - Date.now();
+    try {
+      interaction = await ai.interactions.create(
+        {
+          model: usedModel,
+          input: typeof options.input === 'string' ? options.input : toSteps(options.input),
+          system_instruction: options.system,
+          store: false,
+          generation_config: {
+            thinking_level: options.thinkingLevel ?? 'low',
+            ...(options.maxOutputTokens ? { max_output_tokens: options.maxOutputTokens } : {}),
+          },
+          ...(responseFormat
+            ? { response_format: { type: 'text' as const, mime_type: 'application/json', schema: responseFormat.schema } }
+            : {}),
         },
-        ...(responseFormat
-          ? { response_format: { type: 'text' as const, mime_type: 'application/json', schema: responseFormat.schema } }
-          : {}),
-      },
-      { timeout_ms: options.timeoutMs ?? 50_000 },
-    );
-  } catch (error) {
-    mapError(error);
+        // Leave time for fallbacks: the first model gets at most 60% of the budget.
+        { timeout_ms: i < models.length - 1 ? Math.max(8_000, Math.floor(remaining * 0.6)) : Math.max(5_000, remaining) },
+      );
+      break;
+    } catch (error) {
+      const status = statusOf(error);
+      const retryable = status === undefined ? /timed? ?out|abort/i.test(String((error as Error)?.message ?? error)) : [404, 429, 500, 503, 504].includes(status);
+      const timeLeft = deadline - Date.now();
+      if (retryable && i < models.length - 1 && timeLeft > 8_000) {
+        console.warn('gemini model unavailable, falling back', usedModel, status ?? '', '->', models[i + 1]);
+        continue;
+      }
+      mapError(error);
+    }
   }
+  if (!interaction) throw new HttpError(502, 'The AI is unavailable right now. Try again.');
 
   if (interaction.status === 'incomplete') throw new HttpError(502, 'The AI ran out of room and got cut off. Try again.');
   if (interaction.status !== 'completed') {
@@ -130,7 +157,7 @@ async function run(options: GenerateOptions, responseFormat?: { schema: Record<s
 
   const text = interaction.output_text ?? textFromSteps(interaction.steps);
   if (!text?.trim()) throw new HttpError(502, 'The AI returned an empty answer. Try again.');
-  return { text, model: interaction.model ?? geminiModel() };
+  return { text, model: interaction.model ?? usedModel };
 }
 
 function textFromSteps(steps: unknown): string {
