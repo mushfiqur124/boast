@@ -117,9 +117,9 @@ const Index = () => {
   };
 
   const preview = [
-    { name: 'Team Alpha', score: 245, delta: '+50' },
-    { name: 'Team Bravo', score: 210, delta: '+10' },
-    { name: 'Team Charlie', score: 165, delta: '−5' },
+    { name: 'Team Anaf', score: 245, delta: '+50' },
+    { name: 'Team Kostov', score: 210, delta: '+10' },
+    { name: 'Team Arjun', score: 165, delta: '−5' },
   ];
 
   return (
@@ -196,8 +196,25 @@ const Index = () => {
             </div>
           </div>
 
-          {/* Right: live leaderboard preview */}
-          <div className="relative">
+          {/* Right: hero illustration */}
+          <div className="flex justify-center lg:justify-end">
+            <div className="relative">
+            <img
+              src="/landing-page-image.png"
+              alt="Friends celebrating on a podium with a trophy"
+              className="h-auto w-64 drop-shadow-lg transition-transform duration-300 hover:scale-105 md:w-80 lg:w-96"
+            />
+            <div className="surface absolute bottom-10 -left-10 hidden items-center gap-3 whitespace-nowrap px-4 py-3 shadow-2xl shadow-black/10 sm:flex">
+              <Swords className="h-4 w-4 text-primary" />
+              <span className="text-sm"><span className="font-medium">Nikhil</span> <span className="text-muted-foreground">def.</span> <span className="text-muted-foreground">Kostov</span></span>
+              <span className="eyebrow">Arm wrestle</span>
+            </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Live leaderboard preview */}
+        <div className="mx-auto mt-24 max-w-2xl">
             <div className="surface overflow-hidden">
               <div className="flex items-center justify-between border-b border-border px-5 py-4">
                 <div>
@@ -232,12 +249,6 @@ const Index = () => {
                 ))}
               </div>
             </div>
-            <div className="surface absolute -bottom-6 -left-4 hidden items-center gap-3 px-4 py-3 shadow-2xl shadow-black/10 sm:flex">
-              <Swords className="h-4 w-4 text-primary" />
-              <span className="text-sm"><span className="font-medium">Maya</span> <span className="text-muted-foreground">def.</span> <span className="text-muted-foreground">Jordan</span></span>
-              <span className="eyebrow">Arm wrestle</span>
-            </div>
-          </div>
         </div>
 
         {/* Features */}
