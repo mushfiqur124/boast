@@ -3,7 +3,7 @@
 // names that didn't match, set how each category counts, then Generate and run the show.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowLeft, ArrowUp, Camera, FileUp, ImageOff, Loader2, Play, Plus, RefreshCw, RotateCcw, Trash2, UserPlus } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Camera, FileUp, Music, Pause, ImageOff, Loader2, Play, Plus, RefreshCw, RotateCcw, Trash2, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -19,6 +19,7 @@ import { AvatarEditor } from '@/components/avatar/AvatarEditor';
 import { parseTraits, registerTeamColors, type AvatarTraits } from '@/components/avatar/traits';
 import { DawgShow } from '@/components/dawg/DawgShow';
 import { KdMark } from '@/components/KdMark';
+import { loadRevealTrack, removeRevealTrack, saveRevealTrack } from '@/lib/dawgMusic';
 import { computeHighlights, highlightFacts, resultsHash, type HighlightsAi } from '@/lib/dawgHighlights';
 import {
   DEFAULT_POINTS, IGNORE, computeResult, fetchResponses, isSheetsLink, newId, normaliseName, parseAwardsCsv, pointsOf,
@@ -239,6 +240,61 @@ export default function DawgOfTheYear() {
       setWriting(false);
     }
   };
+  // Reveal song: stays in this browser only.
+  const [track, setTrack] = useState<{ name: string; url: string } | null>(null);
+  const trackFileRef = useRef<HTMLInputElement>(null);
+  const previewRef = useRef<HTMLAudioElement | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  useEffect(() => {
+    if (!competition) return;
+    let url: string | null = null;
+    void loadRevealTrack(competition.id).then(t => {
+      if (!t) return;
+      url = URL.createObjectURL(t.blob);
+      setTrack({ name: t.name, url });
+    });
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [competition]);
+  const pickTrack = async (file: File) => {
+    if (!competition) return;
+    try {
+      await saveRevealTrack(competition.id, file);
+      setTrack(t => {
+        if (t) URL.revokeObjectURL(t.url);
+        return { name: file.name, url: URL.createObjectURL(file) };
+      });
+    } catch (e) {
+      toast({ title: 'Could not save that song', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
+    }
+  };
+  const dropTrack = async () => {
+    if (!competition) return;
+    previewRef.current?.pause();
+    setPreviewing(false);
+    await removeRevealTrack(competition.id);
+    setTrack(t => {
+      if (t) URL.revokeObjectURL(t.url);
+      return null;
+    });
+  };
+  const togglePreview = () => {
+    if (!track) return;
+    if (previewing) {
+      previewRef.current?.pause();
+      setPreviewing(false);
+      return;
+    }
+    const a = new Audio(track.url);
+    a.currentTime = settings.musicStart ?? 0;
+    a.onended = () => setPreviewing(false);
+    previewRef.current = a;
+    void a.play();
+    setPreviewing(true);
+  };
+  useEffect(() => () => previewRef.current?.pause(), []);
+
   const ai = settings.highlightsAi;
   const aiFresh = !!ai && ai.hash === hash;
 
@@ -269,7 +325,7 @@ export default function DawgOfTheYear() {
   return (
     <div className="min-h-screen page-bg">
       <CompetitionTheme theme={competition.theme} />
-      {showing && <DawgShow result={result} title={title} slides={slides} people={people} look={settings.pictures ?? 'photos'} onLookChange={v => patch({ pictures: v })} highlights={settings.highlights !== false} highlightsAi={settings.highlightsAi} onExit={() => setShowing(false)} />}
+      {showing && <DawgShow result={result} title={title} slides={slides} people={people} look={settings.pictures ?? 'photos'} onLookChange={v => patch({ pictures: v })} highlights={settings.highlights !== false} highlightsAi={settings.highlightsAi} revealTrack={track ? { url: track.url, start: settings.musicStart ?? 0 } : null} onExit={() => setShowing(false)} />}
 
       <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
         <div className="flex items-center justify-between gap-4">
@@ -549,7 +605,37 @@ export default function DawgOfTheYear() {
           )}
         </section>
 
-        {/* 7. Show title and opening slides */}
+        {/* 7. Reveal music */}
+        <section className="surface space-y-4 p-5">
+          <div>
+            <h2 className="section-title">Reveal music</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              A song from your computer that plays when the Dawg of the Year is revealed and through the final standings. It stays in this browser and is never uploaded, so pick it on the laptop running the show.
+            </p>
+          </div>
+          <input ref={trackFileRef} type="file" accept="audio/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void pickTrack(f); }} />
+          {track ? (
+            <div className="score-row flex flex-wrap items-center gap-3 p-3">
+              <Music className="h-5 w-5 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate font-semibold">{track.name}</span>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                Start at
+                <Input type="number" min={0} step={0.5} value={settings.musicStart ?? 0} onChange={e => patch({ musicStart: Math.max(0, Number(e.target.value) || 0) })} className="h-9 w-20 tabular" aria-label="Start at, in seconds" />
+                seconds
+              </label>
+              <Button variant="outline" size="sm" onClick={togglePreview}>
+                {previewing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} {previewing ? 'Stop' : 'Preview'}
+              </Button>
+              <Button variant="ghost" size="icon" onClick={dropTrack} aria-label="Remove the song"><Trash2 className="h-4 w-4" /></Button>
+            </div>
+          ) : (
+            <Button variant="outline" onClick={() => trackFileRef.current?.click()}>
+              <Music className="h-4 w-4" /> Choose a song
+            </Button>
+          )}
+        </section>
+
+        {/* 8. Show title and opening slides */}
         <section className="surface space-y-4 p-5">
           <div>
             <h2 className="section-title">Opening slides</h2>

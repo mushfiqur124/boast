@@ -14,6 +14,7 @@ import { ordinal } from '@/lib/activityFormat';
 import { KdMark } from '@/components/KdMark';
 import type { AwardKind, CategoryResult, DawgPerson, DawgResult, IntroSlide, PictureStyle, Standing } from '@/lib/dawgAwards';
 import { computeHighlights, resultsHash, type HighlightsAi } from '@/lib/dawgHighlights';
+import { fadeOut } from '@/lib/dawgMusic';
 import '@/dawg.css';
 
 type Slide =
@@ -103,7 +104,7 @@ const joinNames = (people: DawgPerson[]) =>
 const votesLabel = (n: number) => `${n} vote${n === 1 ? '' : 's'}`;
 const pointsLabel = (n: number) => `${n} point${Math.abs(n) === 1 ? '' : 's'}`;
 
-export function DawgShow({ result, title, slides: intro, people, onExit, look: initialLook = 'photos', onLookChange, highlights = true, highlightsAi }: {
+export function DawgShow({ result, title, slides: intro, people, onExit, look: initialLook = 'photos', onLookChange, highlights = true, highlightsAi, revealTrack }: {
   result: DawgResult;
   title: string;
   slides: IntroSlide[];
@@ -113,6 +114,8 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
   onLookChange?: (look: PictureStyle) => void;
   highlights?: boolean;
   highlightsAi?: HighlightsAi | null;
+  /** The host's own song for the Dawg of the Year reveal (object URL), from `start` seconds. */
+  revealTrack?: { url: string; start: number } | null;
 }) {
   const [look, setLook] = useState<PictureStyle>(initialLook);
   const cycleLook = useCallback(() => {
@@ -246,7 +249,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         music.stop(0.3);
         break;
       case 'final':
-        music.play('lobby');
+        if (!revealTrack) music.play('lobby');
         break;
     }
   }, [slide, i]);
@@ -266,6 +269,24 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
   }, [slide]);
 
   useEffect(() => () => music.stop(0.3), []);
+
+  // The host's reveal song: starts on the Dawg of the Year, plays through the final standings.
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const inReveal = slide.kind === 'champion' || slide.kind === 'final';
+  useEffect(() => {
+    if (!revealTrack) return;
+    const a = audioRef.current ?? new Audio(revealTrack.url);
+    audioRef.current = a;
+    if (inReveal && soundOn) {
+      if (a.paused) {
+        music.stop(0.2);
+        a.currentTime = Math.max(0, revealTrack.start);
+        a.volume = 1;
+        void a.play().catch(() => undefined);
+      }
+    } else if (!a.paused) fadeOut(a);
+  }, [inReveal, soundOn, revealTrack]);
+  useEffect(() => () => audioRef.current?.pause(), []);
 
   const onStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button')) return;
@@ -391,7 +412,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         )}
 
         {slide.kind === 'champion' && (
-          <ChampionScene result={result} people={people} skip={champSkip} onDone={() => setChampDone(true)} />
+          <ChampionScene result={result} people={people} skip={champSkip} onDone={() => setChampDone(true)} ownMusic={!!revealTrack && soundOn} />
         )}
 
         {slide.kind === 'final' && (
@@ -621,14 +642,14 @@ function starBursts(): () => void {
   };
 }
 
-function ChampionScene({ result, people, skip, onDone }: { result: DawgResult; people: DawgPerson[]; skip: number; onDone: () => void }) {
+function ChampionScene({ result, people, skip, onDone, ownMusic }: { result: DawgResult; people: DawgPerson[]; skip: number; onDone: () => void; ownMusic: boolean }) {
   const champs = result.champions;
   const top = result.standings.filter(s => s.rank === 1)[0];
   const [beat, setBeat] = useState<Beat | 'dark'>('dark');
   const reached = (b: Beat) => beat !== 'dark' && BEATS[beat] >= BEATS[b];
 
   useEffect(() => {
-    sfx('drumroll');
+    if (!ownMusic) sfx('drumroll');
     const timers = (Object.keys(BEATS) as Beat[]).map(b => window.setTimeout(() => setBeat(b), BEATS[b]));
     return () => timers.forEach(clearTimeout);
   }, []);
@@ -643,7 +664,7 @@ function ChampionScene({ result, people, skip, onDone }: { result: DawgResult; p
       sfx('crash');
       sfx('fanfare', 0.05);
       sfx('cheer', 0.4);
-      music.play('recap');
+      if (!ownMusic) music.play('recap');
       return starBursts();
     }
     if (beat === 'named') sfx('punch');
@@ -653,7 +674,7 @@ function ChampionScene({ result, people, skip, onDone }: { result: DawgResult; p
     }
     if (beat === 'stats') sfx('boing');
     if (beat === 'done') onDone();
-  }, [beat, onDone]);
+  }, [beat, onDone, ownMusic]);
 
   const champIds = new Set(champs.map(p => p.id));
   const crowd = people.filter(p => !champIds.has(p.id)).slice(0, 14);

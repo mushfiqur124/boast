@@ -85,6 +85,8 @@ export interface DawgSettings {
   photos?: Record<string, string>;
   /** Show title, e.g. "Dawg of the Year 2026". */
   title?: string;
+  /** Where the host's reveal song starts, in seconds. */
+  musicStart?: number;
   /** Highlight slides before the top three (default true). */
   highlights?: boolean;
   highlightsAi?: HighlightsAi;
