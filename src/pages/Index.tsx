@@ -4,7 +4,8 @@ import React from 'react';
 import { useState } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Trophy, Users, Zap, ArrowRight, Swords } from "lucide-react";
+import { Trophy, ArrowRight, Crown } from "lucide-react";
+import { AnswerShape } from "@/components/trivia/AnswerShape";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
@@ -118,44 +119,54 @@ const Index = () => {
     }
   };
 
+  // Sample standings for the preview board, drawn with the app's own scoreboard rows.
   const preview = [
-    { name: 'Team Anaf', score: 245, delta: '+50' },
-    { name: 'Team Kostov', score: 210, delta: '+10' },
-    { name: 'Team Arjun', score: 165, delta: '−5' },
+    { name: 'Team Anaf', score: 245, last: '+50 beer pong' },
+    { name: 'Team Kostov', score: 210, last: '+10 planks' },
+    { name: 'Team Arjun', score: 165, last: 'lost the arm wrestle' },
+  ];
+
+  // Sticker results that pop in beside the podium crew, like a night's worth of scores.
+  const stickers = [
+    { tone: 0, who: 'Nikhil', what: 'beat Kostov', game: 'Arm wrestle', place: 'lg:-left-52 top-[6%] -rotate-3' },
+    { tone: 1, who: 'Team Anaf', what: '+50', game: 'Beer pong', place: 'lg:-left-44 top-[30%] rotate-2' },
+    { tone: 2, who: 'Ash', what: 'took 1st', game: 'Planks', place: 'lg:-left-56 top-[54%] -rotate-2' },
+  ];
+  const TONE_FILL = ['fill-[hsl(var(--k-red))]', 'fill-[hsl(var(--k-blue))]', 'fill-[hsl(var(--k-yellow))]', 'fill-[hsl(var(--k-green))]'];
+
+  const steps = [
+    { tone: 'red', title: 'Draft teams', body: 'Coin flip for first pick, then draft players onto teams.' },
+    { tone: 'blue', title: 'Score everything', body: 'Team games, scores, placements and head-to-head matches.' },
+    { tone: 'yellow', title: 'Play trivia with KD', body: 'Live questions on everyone’s phone, roasts included.' },
+    { tone: 'green', title: 'Crown a champion', body: 'Standings, podiums and an MVP when the games are over.' },
   ];
 
   return (
     <div className="relative min-h-screen">
       <CompetitionTheme theme={DEFAULT_THEME} />
-      {/* Nav */}
       <header className="container mx-auto flex items-center justify-between px-4 py-6">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Trophy className="h-4 w-4" />
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[hsl(var(--k-yellow))] text-[hsl(var(--surface-ink))] shadow-[0_3px_0_hsl(var(--edge-gold))]">
+            <Trophy className="h-5 w-5" />
           </div>
-          <span className="text-lg font-semibold tracking-tight">Boast</span>
+          <span className="text-2xl font-black tracking-tight">Boast</span>
         </div>
-        <span className="hidden text-sm text-muted-foreground sm:block">For friend groups who take games too seriously</span>
+        <span className="hidden text-sm font-semibold text-muted-foreground sm:block">For friend groups who take games too seriously</span>
       </header>
 
-      <main className="container mx-auto px-4 pb-24 pt-10 lg:pt-20">
-        <div className="mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-[1.1fr_1fr]">
-          {/* Left: pitch + actions */}
-          <div>
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-              Draft. Compete. Boast.
-            </div>
-            <h1 className="text-5xl font-semibold leading-[1.02] tracking-tighter sm:text-6xl lg:text-7xl">
+      <main className="container mx-auto px-4 pb-24">
+        <section className="mx-auto grid max-w-6xl items-center gap-10 pt-2 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:pt-10">
+          <div className="min-w-0">
+            <h1 className="break-words text-6xl font-black leading-[0.95] tracking-tight sm:text-7xl xl:text-[5.5rem]">
               Settle it.
               <br />
-              <span className="text-muted-foreground">Keep score.</span>
+              Keep score.
             </h1>
-            <p className="mt-6 max-w-md text-lg leading-relaxed text-muted-foreground">
-              Run your own olympics. Draft teams, log every match, and see who comes out on top.
+            <p className="mt-6 max-w-md text-xl font-semibold leading-snug text-muted-foreground">
+              Run your own olympics: draft teams, score every match, crown a winner.
             </p>
 
-            <div className="mt-10 max-w-md space-y-3">
+            <div className="mt-9 max-w-md space-y-3">
               <div className="surface p-2">
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Input
@@ -165,19 +176,15 @@ const Index = () => {
                     value={competitionName}
                     onChange={(e) => setCompetitionName(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleCreateCompetition()}
-                    className="h-11 border-transparent bg-transparent hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
+                    className="h-12 border-transparent bg-transparent text-base hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
                   />
-                  <Button onClick={handleCreateCompetition} disabled={loading} className="h-11 shrink-0 px-5">
-                    {loading ? "Creating..." : <>Start <ArrowRight className="h-4 w-4" /></>}
+                  <Button onClick={handleCreateCompetition} disabled={loading} className="h-12 shrink-0 px-6 text-base font-extrabold">
+                    {loading ? "Creating…" : <>Start <ArrowRight className="h-4 w-4" /></>}
                   </Button>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 py-1">
-                <div className="h-px flex-1 bg-border" />
-                <span className="label">or join with a code</span>
-                <div className="h-px flex-1 bg-border" />
-              </div>
+              <p className="pt-1 text-center text-sm font-semibold text-muted-foreground">Got a code? Jump in.</p>
 
               <div className="surface p-2">
                 <div className="flex flex-col gap-2 sm:flex-row">
@@ -188,91 +195,84 @@ const Index = () => {
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                     onKeyDown={(e) => e.key === 'Enter' && handleJoinCompetition()}
-                    className="h-11 border-transparent bg-transparent font-mono text-lg font-semibold uppercase tracking-[0.15em] hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
+                    className="h-12 border-transparent bg-transparent font-mono text-lg font-bold hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
                     maxLength={6}
                   />
-                  <Button variant="outline" onClick={handleJoinCompetition} disabled={loading} className="h-11 shrink-0 px-5">
-                    {loading ? "Joining..." : "Join"}
+                  <Button variant="outline" onClick={handleJoinCompetition} disabled={loading} className="h-12 shrink-0 px-6 text-base font-extrabold">
+                    {loading ? "Joining…" : "Join"}
                   </Button>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Right: hero illustration */}
-          <div className="relative flex justify-center lg:justify-end">
-            <div className="relative w-72 sm:w-80 lg:w-[26rem]">
-              {/* soft backdrop so the figure sits in the page */}
-              <div aria-hidden className="absolute inset-x-[-15%] top-[12%] bottom-[8%] -z-10 rounded-full bg-[radial-gradient(closest-side,hsl(var(--primary)/0.10),transparent)]" />
+          <div className="relative flex min-w-0 justify-center lg:justify-end">
+            <div className="relative w-72 sm:w-80 lg:w-[25rem]">
               <img
                 src="/landing-page-image.png"
                 alt="Friends celebrating on a podium with a trophy"
                 className="relative h-auto w-full select-none"
                 draggable={false}
               />
-              {/* ground shadow */}
-              <div aria-hidden className="absolute -bottom-3 left-[8%] right-[4%] -z-10 h-8 rounded-[100%] bg-foreground/10 blur-xl" />
-              <div className="surface absolute top-[16%] -left-6 hidden items-center gap-3 whitespace-nowrap px-4 py-3 shadow-xl shadow-black/[0.06] sm:flex lg:-left-32">
-                <Swords className="h-4 w-4 text-primary" />
-                <span className="text-sm"><span className="font-medium">Nikhil</span> <span className="text-muted-foreground">def.</span> <span className="text-muted-foreground">Kostov</span></span>
-                <span className="label">Arm wrestle</span>
-              </div>
+              <ul className="hidden sm:block" aria-label="Recent results">
+                {stickers.map((st, i) => (
+                  <li
+                    key={st.who}
+                    className={`absolute -left-10 flex items-center gap-2.5 whitespace-nowrap rounded-2xl bg-[hsl(var(--paper))] px-3.5 py-2.5 text-[hsl(var(--surface-ink))] shadow-[0_4px_0_hsl(var(--edge-ink)/0.45)] animate-rise-in motion-reduce:animate-none ${st.place}`}
+                    style={{ animationDelay: `${0.25 + i * 0.35}s` }}
+                  >
+                    <AnswerShape index={st.tone} className={`h-5 w-5 ${TONE_FILL[st.tone]}`} />
+                    <span className="text-[0.9375rem] font-extrabold">{st.who}</span>
+                    <span className="text-[0.9375rem] font-semibold">{st.what}</span>
+                    <span className="chip">{st.game}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Live leaderboard preview */}
-        <div className="mx-auto mt-24 max-w-2xl">
-            <div className="surface overflow-hidden">
-              <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                <div>
-                  <p className="label">Live standings</p>
-                  <p className="mt-1 font-semibold tracking-tight">Summer Games</p>
-                </div>
-                <div className="flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-                  Live
-                </div>
-              </div>
-              <div className="divide-y divide-border">
-                {preview.map((team, i) => (
-                  <div key={team.name} className={`flex items-center gap-4 px-5 py-4 ${i === 0 ? 'bg-primary/[0.04]' : ''}`}>
-                    <span className={`w-5 font-mono text-sm tabular ${i === 0 ? 'text-primary' : 'text-muted-foreground'}`}>{i + 1}</span>
-                    <span className="flex-1 font-medium">{team.name}</span>
-                    <span className={`font-mono text-xs tabular ${team.delta.startsWith('+') ? 'text-success' : 'text-destructive'}`}>{team.delta}</span>
-                    <span className="w-14 text-right text-xl font-semibold tabular tracking-tight">{team.score}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="grid grid-cols-3 divide-x divide-border border-t border-border">
-                {[
-                  { label: 'Activities', value: '12' },
-                  { label: 'Players', value: '16' },
-                  { label: 'Matches', value: '38' },
-                ].map(stat => (
-                  <div key={stat.label} className="px-5 py-4">
-                    <p className="label">{stat.label}</p>
-                    <p className="mt-1 text-2xl font-semibold tabular tracking-tight">{stat.value}</p>
-                  </div>
-                ))}
-              </div>
+        <section className="mx-auto mt-24 grid max-w-6xl gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
+          <div className="min-w-0 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="section-title">Summer Games</h2>
+              <span className="chip !bg-[hsl(var(--k-red))] !text-[hsl(var(--paper))]">Live</span>
             </div>
-        </div>
+            <ol className="space-y-2.5">
+              {preview.map((team, i) => (
+                <li key={team.name} className="score-row" data-leader={i === 0 || undefined}>
+                  <span className="score-row-rank tabular">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="score-row-name">
+                      {team.name}
+                      {i === 0 && <Crown className="score-row-crown" aria-label="Leading" />}
+                    </h3>
+                    <p className="score-row-players">{team.last}</p>
+                  </div>
+                  <span className="score-row-score tabular">
+                    {team.score}
+                    <span className="score-row-unit">pts</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
 
-        {/* Features */}
-        <div className="mx-auto mt-32 grid max-w-6xl gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-3">
-          {[
-            { icon: Users, title: 'Team draft', body: 'Coin flip for first pick, then draft players onto teams.' },
-            { icon: Zap, title: 'Live scoring', body: 'Team games, scores, placements and head-to-head matches.' },
-            { icon: Trophy, title: 'Final results', body: 'Standings, podiums and an MVP when the games are over.' },
-          ].map(({ icon: Icon, title, body }) => (
-            <div key={title} className="bg-card p-8">
-              <Icon className="h-5 w-5 text-primary" />
-              <h3 className="mt-6 font-semibold">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
-            </div>
-          ))}
-        </div>
+          <div className="min-w-0 space-y-4">
+            <h2 className="section-title">How a night goes</h2>
+            <ol className="grid gap-3 sm:grid-cols-2">
+              {steps.map((step, i) => (
+                <li key={step.title} className="answer-btn cursor-default !items-start" data-tone={step.tone}>
+                  <AnswerShape index={i} className="answer-btn-shape mt-0.5 fill-current" />
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-black leading-tight">{step.title}</h3>
+                    <p className="mt-1 text-[0.9375rem] font-semibold leading-snug opacity-90">{step.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
       </main>
     </div>
   );

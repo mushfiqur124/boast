@@ -9,7 +9,6 @@
 [data-theme="party"] .bg-card\/60 { background-color: color-mix(in srgb, hsl(var(--card)) 60%, hsl(var(--card))); }
 [data-theme="party"] .bg-destructive\/10 { background-color: color-mix(in srgb, hsl(var(--destructive)) 10%, hsl(var(--card))); }
 [data-theme="party"] .bg-destructive\/5 { background-color: color-mix(in srgb, hsl(var(--destructive)) 5%, hsl(var(--card))); }
-[data-theme="party"] .bg-foreground\/10 { background-color: color-mix(in srgb, hsl(var(--foreground)) 10%, hsl(var(--card))); }
 [data-theme="party"] .bg-gold\/15 { background-color: color-mix(in srgb, hsl(var(--gold)) 15%, hsl(var(--card))); }
 [data-theme="party"] .bg-muted-foreground\/40 { background-color: color-mix(in srgb, hsl(var(--muted-foreground)) 40%, hsl(var(--card))); }
 [data-theme="party"] .bg-muted\/50 { background-color: color-mix(in srgb, hsl(var(--muted)) 50%, hsl(var(--card))); }
