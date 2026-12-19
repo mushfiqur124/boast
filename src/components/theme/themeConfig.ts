@@ -9,6 +9,9 @@ export const THEMES = [
 
 export type ThemeId = (typeof THEMES)[number]['id'];
 
+/** The theme used when a competition hasn't picked one, and on pages outside a competition. */
+export const DEFAULT_THEME: ThemeId = 'party';
+
 export const isThemeId = (v: unknown): v is ThemeId => THEMES.some(t => t.id === v);
 
 const FONT_ID = 'boast-party-font';
@@ -26,7 +29,7 @@ function ensurePartyFont() {
 /** Apply a theme to the document while the calling page is mounted. */
 export function useApplyTheme(theme: ThemeId | null | undefined) {
   useEffect(() => {
-    const id = theme ?? 'classic';
+    const id = theme ?? DEFAULT_THEME;
     const root = document.documentElement;
     if (id === 'party') ensurePartyFont();
     root.dataset.theme = id;
@@ -43,11 +46,11 @@ function subscribe(cb: () => void) {
   obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   return () => obs.disconnect();
 }
-const snapshot = () => (isThemeId(document.documentElement.dataset.theme) ? document.documentElement.dataset.theme : 'classic');
+const snapshot = () => (isThemeId(document.documentElement.dataset.theme) ? document.documentElement.dataset.theme : DEFAULT_THEME);
 
 /** The theme currently applied to the document. */
 export function useActiveTheme(): ThemeId {
-  return useSyncExternalStore(subscribe, snapshot, () => 'classic');
+  return useSyncExternalStore(subscribe, snapshot, () => DEFAULT_THEME);
 }
 
 /** Bumps the Party backdrop (shapes swell for a beat). Call it on big moments, like a reveal. */

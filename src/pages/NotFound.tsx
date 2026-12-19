@@ -1,3 +1,5 @@
+import { CompetitionTheme } from '@/components/theme/theme';
+import { DEFAULT_THEME } from '@/components/theme/themeConfig';
 import { useLocation } from "react-router-dom";
 import { useEffect } from "react";
 
@@ -12,7 +14,8 @@ const NotFound = () => {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4">
+    <div className="relative min-h-screen flex items-center justify-center px-4">
+      <CompetitionTheme theme={DEFAULT_THEME} />
       <div className="text-center">
         <p className="font-mono text-sm text-primary">404</p>
         <h1 className="mt-3 text-4xl font-semibold tracking-tight">Page not found</h1>

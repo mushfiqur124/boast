@@ -18,7 +18,7 @@ import { LiveRecapListener } from '@/components/recap/LiveRecapListener';
 import { AnswerShape } from '@/components/trivia/AnswerShape';
 import { PODIUM_TIMING, fireConfetti } from '@/components/trivia/podiumFx';
 import { ThemeBackdrop } from '@/components/theme/theme';
-import { isThemeId, pulsePartyBackground, useApplyTheme } from '@/components/theme/themeConfig';
+import { isThemeId, pulsePartyBackground, useApplyTheme, DEFAULT_THEME } from '@/components/theme/themeConfig';
 import {
   ANSWER_STYLES, deviceId, measureClockOffset, msLeft, parseLeaderboard, parseQuestion, rankOf, teamTotals,
   type PlayerRow, type SessionRow,
@@ -96,7 +96,7 @@ const PlayGame = ({ onHome }: { onHome?: () => void }) => {
   const sessionRef = useRef<SessionRow | null>(null);
   sessionRef.current = session;
   const autoJoinTried = useRef(new Set<string>());
-  useApplyTheme(isThemeId(competition?.theme) ? competition.theme : 'classic');
+  useApplyTheme(isThemeId(competition?.theme) ? competition.theme : DEFAULT_THEME);
 
   // ---------- Load competition ----------
   useEffect(() => {

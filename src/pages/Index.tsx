@@ -1,3 +1,5 @@
+import { CompetitionTheme } from '@/components/theme/theme';
+import { DEFAULT_THEME } from '@/components/theme/themeConfig';
 import React from 'react';
 import { useState } from 'react';
 import { Button } from "@/components/ui/button";
@@ -123,7 +125,8 @@ const Index = () => {
   ];
 
   return (
-    <div className="min-h-screen">
+    <div className="relative min-h-screen">
+      <CompetitionTheme theme={DEFAULT_THEME} />
       {/* Nav */}
       <header className="container mx-auto flex items-center justify-between px-4 py-6">
         <div className="flex items-center gap-2">

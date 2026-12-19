@@ -17,7 +17,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { ThemeBackdrop } from '@/components/theme/theme';
-import { isThemeId, useApplyTheme, type ThemeId } from '@/components/theme/themeConfig';
+import { isThemeId, useApplyTheme, type ThemeId, DEFAULT_THEME } from '@/components/theme/themeConfig';
 import {
   AVATAR_EDITOR_READY, AvatarEditorSlot, PlayerAvatarSlot, RecapPlayerSlot, type RecapRow,
 } from '@/components/player/slots';
@@ -179,7 +179,7 @@ const PlayerHome = () => {
     };
   }, [competitionId]);
 
-  const theme: ThemeId = isThemeId(competition?.theme) ? competition.theme : 'classic';
+  const theme: ThemeId = isThemeId(competition?.theme) ? competition.theme : DEFAULT_THEME;
 
   // ---------- QR / link sign-in: /p/CODE?login=ABCDEF ----------
   const urlLogin = searchParams.get('login');

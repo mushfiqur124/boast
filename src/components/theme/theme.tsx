@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { isThemeId, useActiveTheme, useApplyTheme } from './themeConfig';
+import { isThemeId, useActiveTheme, useApplyTheme, DEFAULT_THEME } from './themeConfig';
 
 const PartyBackground = lazy(() => import('./PartyBackground'));
 
@@ -19,6 +19,6 @@ export function ThemeBackdrop() {
 
 /** Apply a competition's theme and render its backdrop. */
 export function CompetitionTheme({ theme }: { theme: string | null | undefined }) {
-  useApplyTheme(isThemeId(theme) ? theme : 'classic');
+  useApplyTheme(isThemeId(theme) ? theme : DEFAULT_THEME);
   return <ThemeBackdrop />;
 }

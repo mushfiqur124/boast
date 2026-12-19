@@ -17,7 +17,7 @@ import AnalystChat from '@/components/AnalystChat';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import CompetitionSettings from '@/components/CompetitionSettings';
 import { CompetitionTheme } from '@/components/theme/theme';
-import { isThemeId } from '@/components/theme/themeConfig';
+import { isThemeId, DEFAULT_THEME } from '@/components/theme/themeConfig';
 import { RecapHostProvider } from '@/components/recap/RecapHost';
 
 const Competition = () => {
@@ -288,7 +288,7 @@ const Competition = () => {
           <TabsContent value="settings">
             <CompetitionSettings
               competitionId={competition.id}
-              theme={isThemeId(competition.theme) ? competition.theme : 'classic'}
+              theme={isThemeId(competition.theme) ? competition.theme : DEFAULT_THEME}
               onThemeChange={theme => setCompetition(c => (c ? { ...c, theme } : c))}
             />
           </TabsContent>
