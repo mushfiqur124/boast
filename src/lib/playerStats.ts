@@ -69,8 +69,30 @@ export interface PlayerStats {
   played: number;
   matchWins: number;
   matchLosses: number;
+  /**
+   * Performance points: every individual event pays out by finishing place, 10 for 1st down
+   * to 0 for last, scaled to the field size (ties share). Rewards all-round consistency, not
+   * just wins, and doesn't depend on the host's bonus settings.
+   */
+  perf: number;
+  /** Sum of finishing places, for the average place. */
+  placeSum: number;
   best: EventLine | null;
   events: EventLine[];
+}
+
+/** Performance points for one finish: 10 for 1st, 0 for last, linear in between. */
+export const PERF_MAX = 10;
+export function perfPoints(place: number, field: number) {
+  if (field <= 1) return PERF_MAX;
+  return Math.round(((field - place) / (field - 1)) * PERF_MAX * 10) / 10;
+}
+
+/** Overall individual ranking: performance points, then wins, podiums, average place. */
+export function byPerformance(a: PlayerStats, b: PlayerStats) {
+  return b.perf - a.perf || b.wins - a.wins || b.podiums - a.podiums
+    || a.placeSum / Math.max(1, a.played) - b.placeSum / Math.max(1, b.played)
+    || a.participant.name.localeCompare(b.participant.name);
 }
 
 export interface TeamStats {
@@ -135,7 +157,7 @@ export function computePlayerStats(board: StatBoard): Map<string, PlayerStats> {
   const teamIds = new Set(board.teams.map(t => t.id));
   const teamName = new Map(board.teams.map(t => [t.id, t.name]));
   const stats = new Map<string, PlayerStats>(
-    board.participants.map(p => [p.id, { participant: p, points: 0, wins: 0, podiums: 0, played: 0, matchWins: 0, matchLosses: 0, best: null, events: [] }]),
+    board.participants.map(p => [p.id, { participant: p, points: 0, wins: 0, podiums: 0, played: 0, matchWins: 0, matchLosses: 0, perf: 0, placeSum: 0, best: null, events: [] }]),
   );
 
   for (const activity of board.activities) {
@@ -166,6 +188,8 @@ export function computePlayerStats(board: StatBoard): Map<string, PlayerStats> {
       const points = bonuses.get(r.participant_id!) ?? 0;
       st.played += 1;
       st.points += points;
+      st.perf = Math.round((st.perf + perfPoints(place, indiv.length)) * 10) / 10;
+      st.placeSum += place;
       if (place === 1) st.wins += 1;
       // Top 3, but last place is never a podium (2nd of 2 is a loss).
       const someoneBelow = indiv.some(o => (o.individual_score ?? 0) < (r.individual_score ?? 0));
