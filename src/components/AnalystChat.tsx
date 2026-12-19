@@ -119,7 +119,7 @@ function ThinkingIndicator() {
         {[0, 1, 2].map(d => (
           <span
             key={d}
-            className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary"
+            className="h-2 w-2 animate-bounce rounded-full bg-primary"
             style={{ animationDelay: `${d * 200}ms` }}
           />
         ))}
@@ -128,15 +128,6 @@ function ThinkingIndicator() {
         {THINKING_LINES[i]}
       </span>
     </div>
-  );
-}
-
-function ModelLabel() {
-  return (
-    <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold">
-      <KdMark className="kd-mark--sm" />
-      KD
-    </p>
   );
 }
 
@@ -311,14 +302,12 @@ const AnalystChat = ({ competitionId, className }: AnalystChatProps) => {
             {messages.map((m, i) =>
               m.role === 'user' ? (
                 <div key={i} className="flex justify-end animate-in fade-in-0 slide-in-from-bottom-1 duration-300">
-                  <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-primary/20 bg-primary/10 px-3.5 py-2 text-[15px] leading-relaxed text-foreground">
-                    {m.text}
-                  </div>
+                  <div className="chat-bubble chat-bubble--you whitespace-pre-wrap">{m.text}</div>
                 </div>
               ) : (
-                <div key={i} className="max-w-[92%] animate-in fade-in-0 slide-in-from-bottom-1 duration-300">
-                  <ModelLabel />
-                  <div className="break-words rounded-2xl rounded-tl-md bg-surface-2 px-4 py-3 text-[15px] leading-relaxed text-foreground/90">
+                <div key={i} className="chat-row animate-in fade-in-0 slide-in-from-bottom-1 duration-300">
+                  <KdMark className="chat-avatar" />
+                  <div className="chat-bubble chat-bubble--kd">
                     <ReplyText text={m.text} />
                   </div>
                 </div>
@@ -326,9 +315,9 @@ const AnalystChat = ({ competitionId, className }: AnalystChatProps) => {
             )}
 
             {pending && (
-              <div className="max-w-[92%]">
-                <ModelLabel />
-                <div className="rounded-2xl rounded-tl-md bg-surface-2 px-4 py-2.5">
+              <div className="chat-row">
+                <KdMark className="chat-avatar" />
+                <div className="chat-bubble chat-bubble--kd py-2.5">
                   <ThinkingIndicator />
                 </div>
               </div>
