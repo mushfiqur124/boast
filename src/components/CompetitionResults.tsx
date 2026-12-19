@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import confetti from 'canvas-confetti';
 import { ordinal } from '@/lib/activityFormat';
+import Roast from '@/components/Roast';
 
 interface Team {
   id: string;
@@ -631,6 +632,11 @@ const CompetitionResults = ({ competitionCode, competitionId }: { competitionCod
                 </CardContent>
               </Card>
             )}
+
+            {/* AI roast */}
+            <section className="border-t border-border pt-10">
+              <Roast competitionId={competitionId} readOnly />
+            </section>
           </>
         )}
       </div>

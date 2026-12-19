@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Copy, Share2, Trophy, AlertCircle, Eye, Flag, Users, Swords, SlidersHorizontal, BarChart3 } from "lucide-react";
+import { Copy, Share2, Trophy, AlertCircle, Eye, Flag, Users, Swords, SlidersHorizontal, BarChart3, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +11,9 @@ import Activities from '@/components/Activities';
 import Scoring from '@/components/Scoring';
 import Dashboard from '@/components/Dashboard';
 import CompetitionResults from '@/components/CompetitionResults';
+import Roast from '@/components/Roast';
+import AnalystChat from '@/components/AnalystChat';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 const Competition = () => {
   const { code } = useParams();
@@ -18,6 +21,7 @@ const Competition = () => {
   const [loading, setLoading] = useState(true);
   const [showEndModal, setShowEndModal] = useState(false);
   const [endingCompetition, setEndingCompetition] = useState(false);
+  const [aiView, setAiView] = useState<'analyst' | 'roast'>('analyst');
 
   useEffect(() => {
     if (code) {
@@ -200,11 +204,12 @@ const Competition = () => {
       <div className="container mx-auto px-4 py-6">
         <Tabs defaultValue="draft" className="w-full">
           <div className="sticky top-0 z-40 -mx-4 mb-8 bg-background/80 px-4 py-3 backdrop-blur-xl">
-            <TabsList className="grid w-full grid-cols-4 sm:inline-grid sm:w-auto">
-              <TabsTrigger value="draft" className="gap-2 sm:px-5"><Users className="hidden h-4 w-4 sm:block" />Draft</TabsTrigger>
-              <TabsTrigger value="activities" className="gap-2 sm:px-5"><Swords className="hidden h-4 w-4 sm:block" />Activities</TabsTrigger>
-              <TabsTrigger value="scoring" className="gap-2 sm:px-5"><SlidersHorizontal className="hidden h-4 w-4 sm:block" />Scoring</TabsTrigger>
-              <TabsTrigger value="dashboard" className="gap-2 sm:px-5"><BarChart3 className="hidden h-4 w-4 sm:block" />Standings</TabsTrigger>
+            <TabsList className="grid w-full grid-cols-5 sm:inline-grid sm:w-auto">
+              <TabsTrigger value="draft" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Users className="hidden h-4 w-4 sm:block" />Draft</TabsTrigger>
+              <TabsTrigger value="activities" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Swords className="hidden h-4 w-4 sm:block" />Activities</TabsTrigger>
+              <TabsTrigger value="scoring" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><SlidersHorizontal className="hidden h-4 w-4 sm:block" />Scoring</TabsTrigger>
+              <TabsTrigger value="dashboard" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><BarChart3 className="hidden h-4 w-4 sm:block" />Standings</TabsTrigger>
+              <TabsTrigger value="ai" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Sparkles className="hidden h-4 w-4 sm:block" />AI</TabsTrigger>
             </TabsList>
           </div>
 
@@ -222,6 +227,34 @@ const Competition = () => {
 
           <TabsContent value="dashboard">
             <Dashboard competitionCode={code} competitionId={competition.id} />
+          </TabsContent>
+
+          <TabsContent value="ai" className="space-y-6">
+            <ToggleGroup
+              type="single"
+              value={aiView}
+              onValueChange={v => v && setAiView(v as 'analyst' | 'roast')}
+              className="grid h-10 w-full grid-cols-2 gap-0 rounded-lg border border-border bg-surface-2 p-1 sm:inline-grid sm:w-auto"
+              aria-label="AI tools"
+            >
+              {([
+                { value: 'analyst', label: 'Analyst' },
+                { value: 'roast', label: 'Roast' },
+              ] as const).map(o => (
+                <ToggleGroupItem
+                  key={o.value}
+                  value={o.value}
+                  className="h-8 rounded-md px-6 text-sm text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-[inset_0_0_0_1px_hsl(var(--border))]"
+                >
+                  {o.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            {aiView === 'analyst' ? (
+              <AnalystChat competitionId={competition.id} />
+            ) : (
+              <Roast competitionId={competition.id} />
+            )}
           </TabsContent>
         </Tabs>
       </div>

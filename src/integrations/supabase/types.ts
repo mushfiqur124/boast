@@ -9,6 +9,12 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      ai_takes: {
+        Row: { competition_id: string; content: Json; created_at: string; data_hash: string; id: string; model: string | null }
+        Insert: { competition_id: string; content: Json; created_at?: string; data_hash: string; id?: string; model?: string | null }
+        Update: { competition_id?: string; content?: Json; created_at?: string; data_hash?: string; id?: string; model?: string | null }
+        Relationships: []
+      }
       activities: {
         Row: {
           competition_id: string
@@ -137,6 +143,41 @@ export type Database = {
             columns: ["team_id"]
             isOneToOne: false
             referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roasts: {
+        Row: {
+          competition_id: string
+          content: Json
+          created_at: string
+          id: string
+          model: string | null
+          spice: string
+        }
+        Insert: {
+          competition_id: string
+          content: Json
+          created_at?: string
+          id?: string
+          model?: string | null
+          spice?: string
+        }
+        Update: {
+          competition_id?: string
+          content?: Json
+          created_at?: string
+          id?: string
+          model?: string | null
+          spice?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roasts_competition_id_fkey"
+            columns: ["competition_id"]
+            isOneToOne: false
+            referencedRelation: "competitions"
             referencedColumns: ["id"]
           },
         ]

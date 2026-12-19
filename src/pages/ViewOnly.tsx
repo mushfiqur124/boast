@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Eye } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import Dashboard from '@/components/Dashboard';
+import Roast from '@/components/Roast';
+import AnalystChat from '@/components/AnalystChat';
 
 const ViewOnly = () => {
   const { code } = useParams();
@@ -89,6 +91,16 @@ const ViewOnly = () => {
       {/* Dashboard Content */}
       <div className="container mx-auto px-4 py-8">
         <Dashboard competitionCode={code} competitionId={competition.id} />
+        <section className="mt-12 border-t border-border pt-10">
+          <div className="mb-5">
+            <p className="eyebrow">Ask the analyst</p>
+            <h2 className="mt-1 text-2xl font-semibold tracking-tight">Talk through the results</h2>
+          </div>
+          <AnalystChat competitionId={competition.id} />
+        </section>
+        <section className="mt-12 border-t border-border pt-10">
+          <Roast competitionId={competition.id} readOnly />
+        </section>
       </div>
     </div>
   );

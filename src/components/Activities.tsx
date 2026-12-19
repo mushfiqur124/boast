@@ -148,7 +148,7 @@ const Activities = ({ competitionCode, competitionId }: { competitionCode: strin
   };
 
   const presetActivities: PresetActivity[] = [
-    { name: 'Ping Pong', type: 'team', unit: '' },
+    { name: 'Ping Pong', type: 'individual', unit: '', format: 'matches' },
     { name: 'Push-ups', type: 'individual', unit: 'count' },
     { name: 'Plank', type: 'individual', unit: 'seconds' },
     { name: 'Grip Test', type: 'individual', unit: 'number' },

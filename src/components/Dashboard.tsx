@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Trophy, Users, User, Target, Star, Crown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import AiTake from "@/components/AiTake";
 
 interface Team {
   id: string;
@@ -144,8 +145,13 @@ const Dashboard = ({ competitionCode, competitionId }: { competitionCode: string
     { label: 'Completed', value: completedActivities, icon: Trophy, suffix: totalActivities > 0 ? `/${totalActivities}` : undefined },
   ];
 
+  // Changes whenever a result lands, so the commentary refreshes with the board.
+  const takeKey = `${teams.map(t => `${t.id}:${t.total_score}`).join('|')}#${completedActivities}#${activityScores.length}`;
+
   return (
     <div className="space-y-6">
+      <AiTake competitionId={competitionId} refreshKey={takeKey} />
+
       {/* Stats Tiles */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {stats.map(stat => {
