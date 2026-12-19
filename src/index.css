@@ -530,6 +530,22 @@ All colors MUST be HSL.
 [data-theme="party"] .score-row { border-color: transparent; }
 .score-row[data-leader] svg.score-row-crown { fill: hsl(var(--surface-ink)); color: hsl(var(--surface-ink)); }
 
+/* The sticky tab dock: a solid strip in Classic; in Party only the white bar floats. */
+.nav-dock { background-color: hsl(var(--background)); }
+[data-theme="party"] .nav-dock { background-color: transparent; }
+
+/* Sub-view switch (KD / Roast): a white bar like the main nav, the active side solid. */
+[data-theme="party"] .segmented {
+  border-color: transparent;
+  box-shadow: 0 4px 0 hsl(var(--edge-ink) / 0.55);
+}
+[data-theme="party"] .segmented-item { font-weight: 800; color: hsl(var(--surface-ink-2)); }
+[data-theme="party"] .segmented-item[data-state="on"] {
+  background-color: hsl(var(--surface-purple));
+  color: hsl(var(--paper));
+  box-shadow: 0 3px 0 hsl(var(--edge-purple));
+}
+
 .shape-chip { width: 1.25rem; height: 1.25rem; fill: currentColor; }
 .shape-chip:nth-child(1) { color: hsl(var(--k-red)); }
 .shape-chip:nth-child(2) { color: hsl(var(--k-blue)); animation-delay: 0.1s; }

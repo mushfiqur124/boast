@@ -212,7 +212,7 @@ const Competition = () => {
       {/* Main Content */}
       <div className="container mx-auto px-4 py-6">
         <Tabs defaultValue="draft" className="w-full">
-          <div className="sticky top-0 z-40 -mx-4 mb-8 bg-background px-4 py-3">
+          <div className="nav-dock sticky top-0 z-40 -mx-4 mb-8 px-4 py-3">
             <TabsList className="grid w-full grid-cols-6 sm:inline-grid sm:w-auto">
               <TabsTrigger value="draft" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Users className="hidden h-4 w-4 sm:block" />Draft</TabsTrigger>
               <TabsTrigger value="activities" className="gap-2 px-1 text-xs sm:px-5 sm:text-sm"><Swords className="hidden h-4 w-4 sm:block" />Activities</TabsTrigger>
@@ -244,7 +244,7 @@ const Competition = () => {
               type="single"
               value={aiView}
               onValueChange={v => v && setAiView(v as 'analyst' | 'roast')}
-              className="grid h-10 w-full grid-cols-2 gap-0 rounded-lg border border-border bg-surface-2 p-1 sm:inline-grid sm:w-auto"
+              className="segmented grid h-11 w-full grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 sm:inline-grid sm:w-auto"
               aria-label="AI tools"
             >
               {([
@@ -254,7 +254,7 @@ const Competition = () => {
                 <ToggleGroupItem
                   key={o.value}
                   value={o.value}
-                  className="h-8 rounded-md px-6 text-sm text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-[inset_0_0_0_1px_hsl(var(--border))]"
+                  className="segmented-item h-9 rounded-lg px-6 text-sm font-semibold text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                 >
                   {o.label}
                 </ToggleGroupItem>
