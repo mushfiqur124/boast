@@ -4,6 +4,9 @@ import { GoogleGenAI } from '@google/genai';
 import { HttpError } from './data.js';
 
 /** Model id: env GEMINI_MODEL, else the default. Read lazily so env loaded after import still applies. */
+/** API key with pasted whitespace, quotes and invisible characters removed. */
+const apiKey = () => (process.env.GEMINI_API_KEY ?? '').replace(/[\s'"`\u200B-\u200D\uFEFF]/g, '');
+
 export const geminiModel = () => process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen';
 
 export type ThinkingLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
@@ -27,10 +30,10 @@ export interface GenerateOptions {
 let client: GoogleGenAI | null = null;
 
 function getClient(): GoogleGenAI {
-  if (!process.env.GEMINI_API_KEY?.trim()) {
+  if (!apiKey()) {
     throw new HttpError(500, 'GEMINI_API_KEY is not set on the server. Add it in Vercel → Settings → Environment Variables, then redeploy.');
   }
-  client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY.trim() });
+  client ??= new GoogleGenAI({ apiKey: apiKey() });
   return client;
 }
 
@@ -81,6 +84,9 @@ function mapError(error: unknown): never {
   const message = error instanceof Error ? error.message : String(error);
   if (status === 401 || status === 403 || (status === 400 && /api[ _-]?key/i.test(message))) {
     throw new HttpError(500, 'GEMINI_API_KEY is invalid. Check the key in Vercel → Settings → Environment Variables, then redeploy.');
+  }
+  if (/invalid header value/i.test(describeError(error))) {
+    throw new HttpError(500, 'GEMINI_API_KEY contains characters that are not allowed. Re-copy the key from Google AI Studio and paste it again in Vercel, then redeploy.');
   }
   if (status === 429) throw new HttpError(429, 'The AI is getting a lot of questions right now (rate limited). Try again in a minute.');
   if (status === 404) throw new HttpError(502, `Gemini model "${geminiModel()}" was not found. Set GEMINI_MODEL to a model your key can use.`);
@@ -153,7 +159,7 @@ export async function generateJson(options: GenerateOptions & { schema: Record<s
 
 /** Error chain summary for logs, with the API key redacted. */
 function describeError(error: unknown): string {
-  const key = process.env.GEMINI_API_KEY?.trim();
+  const key = apiKey();
   const parts: string[] = [];
   let e: unknown = error;
   for (let i = 0; e && i < 4; i++) {
