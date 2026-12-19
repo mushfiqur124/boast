@@ -8,16 +8,22 @@ import { Avatar } from '@/components/avatar/Avatar';
 import { initialsOf, parseTraits, teamColor } from '@/components/avatar/traits';
 import { AnswerShape } from '@/components/trivia/AnswerShape';
 import { fireConfetti } from '@/components/trivia/podiumFx';
+import confetti from 'canvas-confetti';
 import { music, setSoundOn, sfx, useSoundOn } from '@/lib/sound';
 import { ordinal } from '@/lib/activityFormat';
-import type { CategoryResult, DawgPerson, DawgResult, IntroSlide, PictureStyle, Standing } from '@/lib/dawgAwards';
+import { KdMark } from '@/components/KdMark';
+import type { AwardKind, CategoryResult, DawgPerson, DawgResult, IntroSlide, PictureStyle, Standing } from '@/lib/dawgAwards';
+import { computeHighlights, resultsHash, type HighlightsAi } from '@/lib/dawgHighlights';
 import '@/dawg.css';
 
 type Slide =
   | { kind: 'title' }
   | { kind: 'intro'; slide: IntroSlide }
+  | { kind: 'section'; awardKind: AwardKind; count: number }
   | { kind: 'ask'; cat: CategoryResult; n: number }
   | { kind: 'reveal'; cat: CategoryResult; n: number }
+  | { kind: 'hl-intro'; count: number }
+  | { kind: 'hl'; title: string; stat: string; body: string; people: DawgPerson[]; n: number }
   | { kind: 'race' }
   | { kind: 'place'; standing: Standing[]; place: number }
   | { kind: 'drumroll' }
@@ -97,7 +103,7 @@ const joinNames = (people: DawgPerson[]) =>
 const votesLabel = (n: number) => `${n} vote${n === 1 ? '' : 's'}`;
 const pointsLabel = (n: number) => `${n} point${Math.abs(n) === 1 ? '' : 's'}`;
 
-export function DawgShow({ result, title, slides: intro, people, onExit, look: initialLook = 'photos', onLookChange }: {
+export function DawgShow({ result, title, slides: intro, people, onExit, look: initialLook = 'photos', onLookChange, highlights = true, highlightsAi }: {
   result: DawgResult;
   title: string;
   slides: IntroSlide[];
@@ -105,6 +111,8 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
   onExit: () => void;
   look?: PictureStyle;
   onLookChange?: (look: PictureStyle) => void;
+  highlights?: boolean;
+  highlightsAi?: HighlightsAi | null;
 }) {
   const [look, setLook] = useState<PictureStyle>(initialLook);
   const cycleLook = useCallback(() => {
@@ -123,9 +131,25 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
     const s: Slide[] = [{ kind: 'title' }];
     for (const slide of intro) if (slide.title.trim() || slide.body.trim()) s.push({ kind: 'intro', slide });
     result.categories.forEach((cat, n) => {
+      // A title card whenever the show moves on to the roasts or the predictions.
+      if (n === 0 ? cat.kind !== 'positive' : result.categories[n - 1].kind !== cat.kind) {
+        s.push({ kind: 'section', awardKind: cat.kind, count: result.categories.filter(c => c.kind === cat.kind).length });
+      }
       s.push({ kind: 'ask', cat, n });
       s.push({ kind: 'reveal', cat, n });
     });
+    if (highlights) {
+      const ai = highlightsAi && highlightsAi.hash === resultsHash(result) ? highlightsAi : null;
+      const byName = new Map(people.map(p => [p.name, p]));
+      const hl = [
+        ...computeHighlights(result).map(h => ({ title: h.title, stat: h.stat, body: ai?.captions[h.id] || h.body, people: h.people })),
+        ...(ai?.trends ?? []).map(t => ({ title: t.title, stat: '', body: t.body, people: t.people.map(n => byName.get(n)).filter((p): p is DawgPerson => !!p) })),
+      ];
+      if (hl.length) {
+        s.push({ kind: 'hl-intro', count: hl.length });
+        hl.forEach((h, n) => s.push({ kind: 'hl', ...h, n }));
+      }
+    }
     if (result.champions.length) {
       const rest = result.standings.filter(x => x.rank > 1);
       if (result.standings.length > 4) s.push({ kind: 'race' });
@@ -136,10 +160,26 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
       s.push({ kind: 'drumroll' }, { kind: 'champion' }, { kind: 'final' });
     }
     return s;
-  }, [intro, result]);
+  }, [intro, result, highlights, highlightsAi, people]);
 
   const slide = slides[Math.min(i, slides.length - 1)];
-  const next = useCallback(() => setI(n => Math.min(n + 1, slides.length - 1)), [slides.length]);
+  // The champion reveal plays out on its own; the first click skips to its end, the next moves on.
+  const [champDone, setChampDone] = useState(false);
+  const [champSkip, setChampSkip] = useState(0);
+  const onChampion = slide.kind === 'champion';
+  useEffect(() => {
+    if (onChampion) {
+      setChampDone(false);
+      setChampSkip(0);
+    }
+  }, [onChampion]);
+  const next = useCallback(() => {
+    if (onChampion && !champDone) {
+      setChampSkip(k => k + 1);
+      return;
+    }
+    setI(n => Math.min(n + 1, slides.length - 1));
+  }, [slides.length, onChampion, champDone]);
   const prev = useCallback(() => setI(n => Math.max(n - 1, 0)), []);
 
   // Keyboard: → space enter next, ← back, Esc out, F full screen.
@@ -174,6 +214,18 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
       case 'title':
         music.play('lobby');
         break;
+      case 'hl-intro':
+        music.play('recap');
+        sfx('sting');
+        break;
+      case 'hl':
+        sfx('whoosh');
+        sfx('pop', 0.3);
+        break;
+      case 'section':
+        music.play('lobby');
+        sfx('crash');
+        break;
       case 'ask':
         music.play('question');
         sfx('whoosh');
@@ -182,7 +234,8 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         music.stop(0.2);
         sfx('sting');
         sfx('cheer', 0.25);
-        if (slide.cat.weight >= 0) window.setTimeout(() => fireConfetti(false), 450);
+        if (slide.cat.kind !== 'negative') window.setTimeout(() => fireConfetti(false), 450);
+        if (slide.cat.defended) sfx('fanfare', 0.6);
         break;
       case 'race':
       case 'place':
@@ -191,14 +244,6 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         break;
       case 'drumroll':
         music.stop(0.3);
-        break;
-      case 'champion':
-        sfx('crash');
-        sfx('fanfare', 0.1);
-        sfx('cheer', 0.5);
-        fireConfetti(true);
-        window.setTimeout(() => fireConfetti(true), 1400);
-        window.setTimeout(() => fireConfetti(true), 3000);
         break;
       case 'final':
         music.play('lobby');
@@ -229,8 +274,6 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
     else next();
   };
 
-  const champs = result.champions;
-  const champStanding = result.standings.filter(s => s.rank === 1);
 
   return (
     <LookContext.Provider value={look}>
@@ -273,14 +316,48 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
 
         {slide.kind === 'ask' && (
           <div className="dawg-slide dawg-ask" data-tone={TONES[slide.n % 4]}>
-            <span className="dawg-count">Category {slide.n + 1} of {result.categories.length}</span>
+            <span className="dawg-count">Award {slide.n + 1} of {result.categories.length}</span>
             <AnswerShape index={slide.n % 4} className="dawg-ask-shape" />
             <h2 className="dawg-h1 dawg-ask-title">{slide.cat.title}</h2>
-            <p className="dawg-sub">{votesLabel(slide.cat.totalVotes)} cast{weightNote(slide.cat.weight)}</p>
+            <LastYear cat={slide.cat} />
+          </div>
+        )}
+
+        {slide.kind === 'section' && (
+          <div className="dawg-slide dawg-section" data-award-kind={slide.awardKind}>
+            <div className="dawg-title-crowns" aria-hidden>
+              {[0, 1, 2, 3].map(k => <AnswerShape key={k} index={k} className="dawg-title-shape" />)}
+            </div>
+            <h2 className="dawg-h1">{SECTION_TITLE[slide.awardKind]}</h2>
+            <p className="dawg-sub">{slide.count} {slide.count === 1 ? 'award' : 'awards'}. {SECTION_SUB[slide.awardKind]}</p>
           </div>
         )}
 
         {slide.kind === 'reveal' && <Reveal cat={slide.cat} n={slide.n} />}
+
+        {slide.kind === 'hl-intro' && (
+          <div className="dawg-slide dawg-section">
+            <KdMark className="dawg-hl-kd" />
+            <h2 className="dawg-h1">The highlights</h2>
+            <p className="dawg-sub">{slide.count} things KD noticed before the top three.</p>
+          </div>
+        )}
+
+        {slide.kind === 'hl' && (
+          <div className="dawg-slide dawg-hl" data-tone={TONES[(slide.n + 1) % 4]}>
+            <span className="dawg-count">Highlight {slide.n + 1}</span>
+            <h2 className="dawg-h2">{slide.title}</h2>
+            {slide.people.length > 0 && (
+              <div className="dawg-hl-figs">
+                {slide.people.map((p, k) => (
+                  <Figure key={p.id} person={p} pose={(['point', 'cheer', 'hips', 'flex'] as Pose[])[(slide.n + k) % 4]} expression={k % 2 ? 'smug' : 'happy'} className="dawg-hl-fig" style={{ '--d': `${200 + k * 140}ms` } as CSSProperties} />
+                ))}
+              </div>
+            )}
+            {slide.stat && <p className="dawg-hl-stat">{slide.stat}</p>}
+            <p className="dawg-hl-body">{slide.body}</p>
+          </div>
+        )}
 
         {slide.kind === 'race' && (
           <div className="dawg-slide dawg-race">
@@ -314,31 +391,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         )}
 
         {slide.kind === 'champion' && (
-          <div className="dawg-slide dawg-champion">
-            <div className="dawg-rays" aria-hidden />
-            <span className="dawg-champion-kicker"><Crown aria-hidden /> {champs.length > 1 ? 'Co-Dawgs of the Year' : 'Dawg of the Year'}</span>
-            <div className="dawg-champion-figs">
-              {champs.map((p, k) => (
-                <Figure key={p.id} person={p} pose="cheer" expression="happy" crown className="dawg-champion-fig" style={{ '--d': `${300 + k * 200}ms` } as CSSProperties} />
-              ))}
-            </div>
-            <h1 className="dawg-champion-name">{joinNames(champs)}</h1>
-            <div className="dawg-champion-stats">
-              <div className="stat-tile" data-tone="yellow">
-                <span className="stat-tile-value tabular">{champStanding[0]?.points ?? 0}</span>
-                <span className="stat-tile-label">points</span>
-              </div>
-              <div className="stat-tile" data-tone="white">
-                <span className="stat-tile-value tabular">{champStanding[0]?.wins ?? 0}</span>
-                <span className="stat-tile-label">{champStanding[0]?.wins === 1 ? 'category won' : 'categories won'}</span>
-              </div>
-              <div className="stat-tile" data-tone="white">
-                <span className="stat-tile-value tabular">{champStanding[0]?.votes ?? 0}</span>
-                <span className="stat-tile-label">votes</span>
-              </div>
-            </div>
-            <WonList result={result} people={champs} />
-          </div>
+          <ChampionScene result={result} people={people} skip={champSkip} onDone={() => setChampDone(true)} />
         )}
 
         {slide.kind === 'final' && (
@@ -372,19 +425,36 @@ function Face({ person, size }: { person: DawgPerson; size: number }) {
   return <Avatar traits={person.avatar} name={person.name} colorKey={person.teamId ?? person.id} size={size} decorative />;
 }
 
-function weightNote(w: number) {
-  if (w === 0) return ". Just for bragging rights";
-  if (w < 0) return ". Winning this one costs points";
-  if (w > 1) return `. Worth ${w}x`;
-  return '';
+const SECTION_TITLE: Record<AwardKind, string> = { positive: 'The awards', negative: 'The roasts', prediction: 'Predictions' };
+const SECTION_SUB: Record<AwardKind, string> = {
+  positive: 'Winning one is worth points.',
+  negative: 'Winning one of these costs you.',
+  prediction: 'Just for bragging rights.',
+};
+
+/** Last year's winner, shown before the new one is revealed. */
+function LastYear({ cat }: { cat: CategoryResult }) {
+  if (cat.isNew) return <span className="dawg-last dawg-last--new">New award this year</span>;
+  if (!cat.lastYear.people.length) return <span className="dawg-last">No winner last year</span>;
+  return (
+    <div className="dawg-last">
+      <div className="dawg-last-figs">
+        {cat.lastYear.people.map((p, k) => (
+          <Figure key={p.id} person={p} pose="hips" expression="smug" className="dawg-last-fig" style={{ '--d': `${400 + k * 150}ms` } as CSSProperties} />
+        ))}
+      </div>
+      <span className="dawg-last-label">Last year: <strong>{joinNames(cat.lastYear.people)}</strong></span>
+    </div>
+  );
 }
 
 function Reveal({ cat, n }: { cat: CategoryResult; n: number }) {
   // Only the top three and each person's vote count; never who voted for whom.
   const top = cat.ranking.filter(x => x.rank <= 3).slice(0, 4);
-  const bad = cat.weight < 0;
+  const bad = cat.kind === 'negative';
+  const pts = cat.ranking[0]?.points ?? 0;
   return (
-    <div className="dawg-slide dawg-reveal" data-tone={TONES[n % 4]}>
+    <div className="dawg-slide dawg-reveal" data-tone={TONES[n % 4]} data-many={cat.winners.length > 1 || undefined}>
       <h2 className="dawg-reveal-cat">{cat.title}</h2>
       {cat.winners.length ? (
         <>
@@ -401,6 +471,11 @@ function Reveal({ cat, n }: { cat: CategoryResult; n: number }) {
             ))}
           </div>
           <p className="dawg-reveal-name">{joinNames(cat.winners)}</p>
+          <div className="dawg-reveal-chips">
+            {cat.isNew && <span className="dawg-new-tag">New this year</span>}
+            {cat.defended && <span className="dawg-defended">{cat.winners.length > 1 ? 'Title defended' : 'Defended the title'}</span>}
+            {pts !== 0 && <span className="dawg-points" data-neg={pts < 0 || undefined}>{pts > 0 ? '+' : '−'}{Math.abs(pts)} points</span>}
+          </div>
           <div className="dawg-reveal-detail">
             <ol className="dawg-top3" aria-label="Top three">
               {top.map((x, k) => (
@@ -500,13 +575,152 @@ function RaceBars({ standings, hideTop = 0 }: { standings: Standing[]; hideTop?:
 
 function WonList({ result, people }: { result: DawgResult; people: DawgPerson[] }) {
   const ids = new Set(people.map(p => p.id));
-  const won = result.categories.filter(c => c.weight > 0 && c.winners.some(w => ids.has(w.id)));
+  const won = result.categories.filter(c => c.kind === 'positive' && c.winners.some(w => ids.has(w.id)));
   if (!won.length) return null;
   return (
     <ul className="dawg-won">
       {won.map((c, k) => (
-        <li key={c.header} className="chip" style={{ '--d': `${1200 + k * 120}ms` } as CSSProperties}>{c.title}</li>
+        <li key={c.id} className="chip" style={{ '--d': `${1200 + k * 120}ms` } as CSSProperties}>{c.title}</li>
       ))}
     </ul>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The Dawg of the Year reveal
+// ---------------------------------------------------------------------------
+
+/** When each beat starts, in ms from the slide opening. */
+const BEATS = { lit: 2300, named: 3000, crowd: 3900, stats: 4800, done: 5600 } as const;
+type Beat = keyof typeof BEATS;
+
+function starBursts(): () => void {
+  let alive = true;
+  const colours = ['#e21b3c', '#1368ce', '#ffa602', '#26890c', '#ffffff', '#ffd23f'];
+  const base = { colors: colours, disableForReducedMotion: true, zIndex: 100 };
+  // Side cannons for three seconds...
+  const end = Date.now() + 3200;
+  const frame = () => {
+    if (!alive) return;
+    confetti({ ...base, particleCount: 4, angle: 60, spread: 60, startVelocity: 70, origin: { x: 0, y: 0.8 } });
+    confetti({ ...base, particleCount: 4, angle: 120, spread: 60, startVelocity: 70, origin: { x: 1, y: 0.8 } });
+    if (Date.now() < end) requestAnimationFrame(frame);
+  };
+  frame();
+  // ...and star fireworks popping across the sky.
+  const pops = [0, 450, 900, 1400, 1900, 2500, 3200].map((t, k) =>
+    window.setTimeout(() => {
+      if (!alive) return;
+      confetti({ ...base, particleCount: 70, spread: 360, startVelocity: 32, ticks: 120, gravity: 0.7, scalar: 1.2, shapes: ['star'], origin: { x: 0.15 + ((k * 0.37) % 0.7), y: 0.15 + ((k * 0.23) % 0.35) } });
+      sfx('pop');
+    }, t),
+  );
+  return () => {
+    alive = false;
+    pops.forEach(clearTimeout);
+  };
+}
+
+function ChampionScene({ result, people, skip, onDone }: { result: DawgResult; people: DawgPerson[]; skip: number; onDone: () => void }) {
+  const champs = result.champions;
+  const top = result.standings.filter(s => s.rank === 1)[0];
+  const [beat, setBeat] = useState<Beat | 'dark'>('dark');
+  const reached = (b: Beat) => beat !== 'dark' && BEATS[beat] >= BEATS[b];
+
+  useEffect(() => {
+    sfx('drumroll');
+    const timers = (Object.keys(BEATS) as Beat[]).map(b => window.setTimeout(() => setBeat(b), BEATS[b]));
+    return () => timers.forEach(clearTimeout);
+  }, []);
+
+  // A click mid-reveal jumps to the end.
+  useEffect(() => {
+    if (skip > 0) setBeat('done');
+  }, [skip]);
+
+  useEffect(() => {
+    if (beat === 'lit') {
+      sfx('crash');
+      sfx('fanfare', 0.05);
+      sfx('cheer', 0.4);
+      music.play('recap');
+      return starBursts();
+    }
+    if (beat === 'named') sfx('punch');
+    if (beat === 'crowd') {
+      sfx('crowd');
+      sfx('cheer', 0.3);
+    }
+    if (beat === 'stats') sfx('boing');
+    if (beat === 'done') onDone();
+  }, [beat, onDone]);
+
+  const champIds = new Set(champs.map(p => p.id));
+  const crowd = people.filter(p => !champIds.has(p.id)).slice(0, 14);
+  const name = joinNames(champs);
+
+  return (
+    <div
+      className="dawg-epic"
+      data-lit={reached('lit') || undefined}
+      data-named={reached('named') || undefined}
+      data-crowd={reached('crowd') || undefined}
+      data-stats={reached('stats') || undefined}
+      data-skipped={skip > 0 || undefined}
+    >
+      <div className="dawg-epic-dark" aria-hidden />
+      <div className="dawg-epic-beam dawg-epic-beam--l" aria-hidden />
+      <div className="dawg-epic-beam dawg-epic-beam--r" aria-hidden />
+      <div className="dawg-rays" aria-hidden />
+      <div className="dawg-epic-flash" aria-hidden />
+
+      <ul className="dawg-epic-crowd" aria-hidden>
+        {crowd.map((p, k) => (
+          <li key={p.id} style={{ '--k': k, '--n': crowd.length } as CSSProperties}>
+            <Figure person={p} pose={k % 2 ? 'cheer' : 'point'} expression="happy" />
+          </li>
+        ))}
+      </ul>
+
+      <div className="dawg-slide dawg-epic-main">
+      <span className="dawg-champion-kicker"><Crown aria-hidden /> {champs.length > 1 ? 'Co-Dawgs of the Year' : 'Dawg of the Year'}</span>
+
+      <div className="dawg-epic-hero">
+        <div className="dawg-epic-orbit" aria-hidden>
+          {[0, 1, 2, 3].map(k => <span key={k} className="dawg-epic-orbiter" style={{ '--k': k } as CSSProperties}><AnswerShape index={k} /></span>)}
+        </div>
+        <div className="dawg-champion-figs">
+          {champs.map((p, k) => (
+            <div key={p.id} className="dawg-epic-hop" style={{ '--d': `${k * 120}ms` } as CSSProperties}>
+              <Figure person={p} pose="cheer" expression="happy" className="dawg-champion-fig" />
+              <Crown className="dawg-epic-crown" aria-hidden />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <h1 className="dawg-champion-name dawg-epic-name" aria-label={name}>
+        {[...name].map((ch, k) => (
+          <span key={k} aria-hidden style={{ '--k': k } as CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>
+        ))}
+      </h1>
+
+      <div className="dawg-champion-stats dawg-epic-stats">
+        <div className="stat-tile" data-tone="yellow">
+          <span className="stat-tile-value tabular">{top?.points ?? 0}</span>
+          <span className="stat-tile-label">points</span>
+        </div>
+        <div className="stat-tile" data-tone="white">
+          <span className="stat-tile-value tabular">{top?.wins ?? 0}</span>
+          <span className="stat-tile-label">{top?.wins === 1 ? 'award won' : 'awards won'}</span>
+        </div>
+        <div className="stat-tile" data-tone="white">
+          <span className="stat-tile-value tabular">{top?.votes ?? 0}</span>
+          <span className="stat-tile-label">votes</span>
+        </div>
+      </div>
+      <div className="dawg-epic-won"><WonList result={result} people={champs} /></div>
+      </div>
+    </div>
   );
 }

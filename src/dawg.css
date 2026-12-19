@@ -234,3 +234,124 @@
 .dawg-lineup .dawg-fig--both { margin-right: 3rem; }
 .dawg-ctl--text { width: auto; padding: 0 0.875rem; font-weight: 800; font-size: 0.875rem; white-space: nowrap; }
 @keyframes dawg-polaroid { from { opacity: 0; transform: rotate(-30deg) scale(0.3); } to { opacity: 1; transform: rotate(8deg); } }
+
+/* Last year's winner on the question card, section title cards, reveal chips. */
+.dawg-last { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; font-size: clamp(1.125rem, 2.2vw, 1.75rem); font-weight: 800; }
+.dawg-last--new, .dawg-ask > span.dawg-last:not(.dawg-last--new) { padding: 0.5rem 1.25rem; border-radius: 1rem; background: hsl(var(--paper)); color: hsl(var(--surface-ink)); box-shadow: 0 4px 0 hsl(var(--edge-ink) / 0.35); }
+.dawg-last--new { background: hsl(var(--k-crown)); box-shadow: 0 4px 0 hsl(var(--edge-gold)); animation: dawg-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) 0.3s both; }
+.dawg-last-figs { display: flex; gap: 1.5vmin; }
+.dawg-last-fig { height: clamp(7rem, 22vh, 14rem); width: calc(clamp(7rem, 22vh, 14rem) * 0.56); animation: dawg-jump 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; animation-delay: var(--d, 0ms); }
+.dawg-fig--both.dawg-last-fig { margin-right: calc(clamp(7rem, 22vh, 14rem) * 0.42); }
+.dawg-last-label strong { font-weight: 900; }
+.dawg-ask { gap: 1.6vh; }
+.dawg-section[data-award-kind="negative"] .dawg-h1 { color: hsl(var(--k-crown)); }
+.dawg-reveal-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.625rem; min-height: 0; }
+.dawg-reveal-chips:empty { display: none; }
+.dawg-defended, .dawg-points { font-size: clamp(1rem, 1.8vw, 1.375rem); font-weight: 900; padding: 0.375rem 1rem; border-radius: 0.875rem; animation: dawg-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) 0.5s both; }
+.dawg-defended { background: hsl(var(--k-crown)); color: hsl(var(--surface-ink)); box-shadow: 0 4px 0 hsl(var(--edge-gold)); }
+.dawg-points { background: hsl(var(--k-green)); color: hsl(var(--paper)); box-shadow: 0 4px 0 hsl(107 84% 17%); }
+.dawg-points[data-neg] { background: hsl(var(--k-red)); box-shadow: 0 4px 0 hsl(var(--k-red-edge)); }
+
+/* ---- The Dawg of the Year reveal: dark stage and spotlights, flash, crown, name slam,
+   crowd, stats. Beats are data attributes set on a timer (see BEATS). ---- */
+.dawg-epic { display: contents; }
+.dawg-epic-main { position: relative; z-index: 3; gap: 1.4vh; }
+.dawg-epic .dawg-epic-dark, .dawg-epic .dawg-epic-beam, .dawg-epic .dawg-rays, .dawg-epic .dawg-epic-flash { position: fixed; }
+.dawg-epic-dark { inset: 0; background: hsl(var(--edge-deep)); z-index: 0; transition: opacity 0.5s ease-out; }
+.dawg-epic[data-lit] .dawg-epic-dark { opacity: 0; }
+
+/* Spotlights sweeping from the top corners while it's dark. */
+.dawg-epic-beam { top: -10vh; width: 40vmax; height: 130vh; z-index: 1; transform-origin: 50% 0; clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); background: linear-gradient(hsl(var(--k-crown) / 0.55), hsl(var(--k-crown) / 0.08)); pointer-events: none; transition: opacity 0.4s; }
+.dawg-epic-beam--l { left: 5vw; animation: dawg-beam-l 2.2s ease-in-out infinite alternate; }
+.dawg-epic-beam--r { right: 5vw; animation: dawg-beam-r 2.2s ease-in-out infinite alternate; }
+.dawg-epic[data-lit] .dawg-epic-beam { opacity: 0; }
+@keyframes dawg-beam-l { from { transform: rotate(-38deg); } to { transform: rotate(-8deg); } }
+@keyframes dawg-beam-r { from { transform: rotate(38deg); } to { transform: rotate(8deg); } }
+
+.dawg-epic .dawg-rays { z-index: 0; opacity: 0; transform: scale(0.3); }
+.dawg-epic[data-lit] .dawg-rays { opacity: 1; transform: none; transition: opacity 0.3s, transform 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.2); animation: dawg-rays 18s linear infinite; }
+.dawg-epic-flash { inset: 0; z-index: 5; background: hsl(var(--paper)); opacity: 0; pointer-events: none; }
+.dawg-epic[data-lit]:not([data-skipped]) .dawg-epic-flash { animation: dawg-flash 0.7s ease-out both; }
+@keyframes dawg-flash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+.dawg-epic[data-lit]:not([data-skipped]) .dawg-epic-main { animation: dawg-shake 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+@keyframes dawg-shake {
+  10%, 90% { transform: translate(-2px, 1px); }
+  20%, 80% { transform: translate(5px, -3px); }
+  30%, 50%, 70% { transform: translate(-9px, 4px) rotate(-0.6deg); }
+  40%, 60% { transform: translate(9px, -4px) rotate(0.6deg); }
+}
+
+.dawg-epic .dawg-champion-kicker { z-index: 3; opacity: 0; animation: none; }
+.dawg-epic[data-lit] .dawg-champion-kicker { opacity: 1; animation: dawg-slam 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.15s both; }
+
+/* The winner: a silhouette rising in the dark, then lit up. */
+.dawg-epic-hero { z-index: 2; display: grid; place-items: center; }
+.dawg-epic .dawg-champion-fig { animation: dawg-rise 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both; filter: brightness(0); transition: filter 0.25s ease-out; }
+.dawg-epic[data-lit] .dawg-champion-fig { filter: none; }
+@keyframes dawg-rise { from { opacity: 0; transform: translateY(40%) scale(0.85); } to { opacity: 1; transform: none; } }
+.dawg-epic-hop { position: relative; }
+.dawg-epic[data-named] .dawg-epic-hop { animation: dawg-hop 0.9s cubic-bezier(0.3, 0, 0.3, 1) infinite; animation-delay: var(--d, 0ms); }
+@keyframes dawg-hop { 0%, 100% { transform: translateY(0) scale(1, 1); } 12% { transform: translateY(0) scale(1.06, 0.94); } 45% { transform: translateY(-9%) scale(0.97, 1.04); } 75% { transform: translateY(0) scale(1.04, 0.96); } }
+.dawg-epic-crown { position: absolute; left: 50%; top: -6%; width: 34%; height: auto; fill: hsl(var(--k-crown)); color: hsl(var(--k-crown-ink)); opacity: 0; transform: translate(-50%, -60vh) rotate(-200deg); z-index: 3; }
+.dawg-epic[data-lit] .dawg-epic-crown { animation: dawg-crown-drop 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) 0.25s both; }
+@keyframes dawg-crown-drop { 0% { opacity: 1; transform: translate(-50%, -60vh) rotate(-200deg) scale(1.6); } 70% { transform: translate(-50%, 8%) rotate(6deg) scale(1); } 100% { opacity: 1; transform: translate(-50%, 0) rotate(-6deg); } }
+
+/* Kahoot shapes orbiting the winner. */
+.dawg-epic-orbit { position: absolute; inset: -6% -40%; z-index: -1; opacity: 0; }
+.dawg-epic[data-crowd] .dawg-epic-orbit { opacity: 1; animation: dawg-orbit 6s linear infinite; transition: opacity 0.4s; }
+.dawg-epic-orbiter { position: absolute; left: 50%; top: 50%; width: 4.5vmin; height: 4.5vmin; margin: -2.25vmin; transform: rotate(calc(var(--k) * 90deg)) translateX(min(22vh, 30vw)) rotate(calc(var(--k) * -90deg)); }
+.dawg-epic-orbiter svg { width: 100%; height: 100%; animation: dawg-orbit 6s linear infinite reverse; }
+.dawg-epic-orbiter:nth-child(1) svg { fill: hsl(var(--k-red)); }
+.dawg-epic-orbiter:nth-child(2) svg { fill: hsl(var(--k-crown)); }
+.dawg-epic-orbiter:nth-child(3) svg { fill: hsl(var(--k-green)); }
+.dawg-epic-orbiter:nth-child(4) svg { fill: hsl(var(--paper)); }
+@keyframes dawg-orbit { to { rotate: 360deg; } }
+
+/* Name: letters slam down one by one. */
+.dawg-epic-name { z-index: 3; color: hsl(var(--k-crown)); text-shadow: 0 0.06em 0 hsl(var(--edge-gold)), 0 0.12em 0 hsl(var(--edge-ink) / 0.5); animation: none; white-space: nowrap; }
+.dawg-epic-name span { display: inline-block; opacity: 0; }
+.dawg-epic[data-named] .dawg-epic-name span { animation: dawg-letter 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.5) both; animation-delay: calc(var(--k) * 55ms); }
+@keyframes dawg-letter { 0% { opacity: 0; transform: translateY(-120%) scale(2) rotate(-20deg); } 60% { opacity: 1; transform: translateY(8%) scale(0.9) rotate(4deg); } 100% { opacity: 1; transform: none; } }
+
+/* Stats and awards won. */
+.dawg-epic-stats, .dawg-epic-won { z-index: 3; opacity: 0; animation: none; }
+.dawg-epic[data-stats] .dawg-epic-stats { opacity: 1; animation: dawg-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.dawg-epic[data-stats] .dawg-epic-won { opacity: 1; }
+.dawg-epic:not([data-stats]) .dawg-won .chip { animation: none; opacity: 0; }
+
+/* Everyone else pops up along the bottom and cheers. */
+.dawg-epic-crowd { position: fixed; left: 0; right: 0; bottom: -2vh; z-index: 2; display: flex; justify-content: space-between; padding: 0 2vw; pointer-events: none; }
+.dawg-epic-crowd li { width: clamp(3.5rem, 7vw, 6rem); height: clamp(6.3rem, 12.6vw, 10.8rem); transform: translateY(110%); }
+.dawg-epic-crowd .dawg-fig { width: 100%; height: 100%; }
+.dawg-epic[data-crowd] .dawg-epic-crowd li { animation: dawg-crowd-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both, dawg-crowd-bob 0.7s ease-in-out infinite alternate; animation-delay: calc(var(--k) * 70ms), calc(0.5s + var(--k) * 70ms); }
+@keyframes dawg-crowd-in { from { transform: translateY(110%); } to { transform: translateY(18%); } }
+@keyframes dawg-crowd-bob { from { transform: translateY(18%); } to { transform: translateY(8%); } }
+/* Keep the middle of the crowd clear of the stats. */
+@media (max-height: 760px) { .dawg-epic-crowd li { width: clamp(3rem, 5.5vw, 4.5rem); height: clamp(5.4rem, 9.9vw, 8.1rem); } }
+
+/* Fit the reveal on short screens and when several people tie. */
+.dawg-reveal-name { font-size: clamp(2rem, min(7vw, 10vh), 6rem); }
+.dawg-reveal[data-many] .dawg-reveal-fig { height: clamp(7rem, 20vh, 16rem); width: calc(clamp(7rem, 20vh, 16rem) * 0.56); }
+.dawg-reveal[data-many] .dawg-fig--both.dawg-reveal-fig { margin-right: calc(clamp(7rem, 20vh, 16rem) * 0.42); }
+.dawg-reveal[data-many] .dawg-reveal-name { font-size: clamp(1.75rem, min(5vw, 7vh), 4.5rem); }
+.dawg-top3-row { padding-top: min(0.5rem, 0.8vh); padding-bottom: min(0.5rem, 0.8vh); }
+@media (max-height: 820px) {
+  .dawg-top3-row .avatar, .dawg-top3-row img { max-height: 36px; }
+  .dawg-top3 { gap: 0.4rem; }
+  .dawg-pie-svg { width: clamp(7rem, 20vh, 12rem); height: clamp(7rem, 20vh, 12rem); }
+}
+.dawg-new-tag { font-size: clamp(1rem, 1.8vw, 1.375rem); font-weight: 900; padding: 0.375rem 1rem; border-radius: 0.875rem; background: hsl(var(--paper)); color: hsl(var(--surface-purple)); box-shadow: 0 4px 0 hsl(var(--edge-ink) / 0.35); animation: dawg-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) 0.5s both; }
+.dawg-ask-title { font-size: clamp(2.25rem, min(8vw, 11vh), 7.5rem); }
+.dawg-ask .dawg-ask-shape { width: min(12vmin, 9vh); height: min(12vmin, 9vh); }
+.dawg-last-fig { height: clamp(6rem, 18vh, 13rem); width: calc(clamp(6rem, 18vh, 13rem) * 0.56); }
+.dawg-fig--both.dawg-last-fig { margin-right: calc(clamp(6rem, 18vh, 13rem) * 0.42); }
+.dawg-ask { padding: min(5vmin, 4vh) 4vmin; }
+
+/* Highlights before the top three. */
+.dawg-hl { padding: min(5vmin, 4vh) 4vmin; border-radius: 2rem; background: hsl(var(--tone)); box-shadow: 0 10px 0 hsl(var(--tone-edge)); gap: 1.4vh; }
+.dawg-hl-figs { display: flex; justify-content: center; gap: 2vmin; }
+.dawg-hl-fig { height: clamp(7rem, 24vh, 16rem); width: calc(clamp(7rem, 24vh, 16rem) * 0.56); animation: dawg-jump 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; animation-delay: var(--d, 0ms); }
+.dawg-fig--both.dawg-hl-fig { margin-right: calc(clamp(7rem, 24vh, 16rem) * 0.42); }
+.dawg-hl-stat { font-size: clamp(2rem, min(6vw, 9vh), 5rem); line-height: 1; font-weight: 900; letter-spacing: -0.02em; animation: dawg-slam 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.4s both; }
+.dawg-hl-body { max-width: 46rem; font-size: clamp(1.125rem, 2.3vw, 1.875rem); font-weight: 800; line-height: 1.25; text-wrap: balance; animation: dawg-in 0.5s ease-out 0.7s both; }
+.dawg-show svg.dawg-hl-kd { width: 12vmin; height: 12vmin; animation: dawg-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }

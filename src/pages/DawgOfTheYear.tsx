@@ -3,7 +3,7 @@
 // names that didn't match, set how each category counts, then Generate and run the show.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowLeft, ArrowUp, Camera, ImageOff, Loader2, Play, Plus, RefreshCw, Trash2, UserPlus } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Camera, FileUp, ImageOff, Loader2, Play, Plus, RefreshCw, RotateCcw, Trash2, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -18,19 +18,21 @@ import { Avatar } from '@/components/avatar/Avatar';
 import { AvatarEditor } from '@/components/avatar/AvatarEditor';
 import { parseTraits, registerTeamColors, type AvatarTraits } from '@/components/avatar/traits';
 import { DawgShow } from '@/components/dawg/DawgShow';
+import { KdMark } from '@/components/KdMark';
+import { computeHighlights, highlightFacts, resultsHash, type HighlightsAi } from '@/lib/dawgHighlights';
 import {
-  IGNORE, computeResult, fetchResponses, isSheetsLink, newId, normaliseName, weightOf,
-  type DawgPerson, type DawgSettings, type IntroSlide, type Responses,
+  DEFAULT_POINTS, IGNORE, computeResult, fetchResponses, isSheetsLink, newId, normaliseName, parseAwardsCsv, pointsOf,
+  type AwardKind, type DawgPerson, type DawgSettings, type IntroSlide, type Responses,
 } from '@/lib/dawgAwards';
 
 interface Competition { id: string; code: string; name: string; theme?: string | null; status: string }
 
-const WEIGHTS: Array<{ value: string; label: string }> = [
-  { value: '2', label: 'Counts double' },
-  { value: '1', label: 'Counts' },
-  { value: '0', label: 'Just for fun' },
-  { value: '-1', label: 'Counts against' },
+const KINDS: Array<{ value: AwardKind; label: string }> = [
+  { value: 'positive', label: 'Positive' },
+  { value: 'negative', label: 'Negative' },
+  { value: 'prediction', label: 'Prediction' },
 ];
+const PLACES = ['1st', '2nd', '3rd'];
 
 /** Shrink a photo to at most `max` px on its long side, as JPEG. */
 async function shrinkPhoto(file: File, max = 720): Promise<Blob> {
@@ -120,8 +122,29 @@ export default function DawgOfTheYear() {
     setSettings(s => ({ ...s, ...(typeof p === 'function' ? p(s) : p) }));
   }, []);
 
-  const setCategory = (header: string, p: { include?: boolean; weight?: number; title?: string }) =>
-    patch(s => ({ categories: { ...s.categories, [header]: { ...s.categories?.[header], ...p } } }));
+  const setCategory = (id: string, p: { include?: boolean; kind?: AwardKind; title?: string }) =>
+    patch(s => ({ categories: { ...s.categories, [id]: { ...s.categories?.[id], ...p } } }));
+
+  const awardsFileRef = useRef<HTMLInputElement>(null);
+  const importAwards = async (file: File) => {
+    try {
+      const awards = parseAwardsCsv(await file.text());
+      if (!awards.length) throw new Error('No awards found. The first column should be the award or question.');
+      patch({ awards, categories: {}, order: undefined });
+      toast({ title: `${awards.length} awards imported` });
+    } catch (e) {
+      toast({ title: 'Could not read that file', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
+    }
+  };
+
+  const points = pointsOf(settings);
+  const setPoints = (kind: AwardKind, place: number, value: number) =>
+    patch(s => {
+      const cur = pointsOf(s)[kind];
+      const next = [...cur] as [number, number, number];
+      next[place] = value;
+      return { points: { ...s.points, [kind]: next } };
+    });
 
   const generate = async () => {
     if (!competition) return;
@@ -186,14 +209,38 @@ export default function DawgOfTheYear() {
 
   const clearPhoto = (id: string) => patch(s => ({ photos: Object.fromEntries(Object.entries(s.photos ?? {}).filter(([k]) => k !== id)) }));
 
-  const moveCategory = (header: string, dir: -1 | 1) => {
-    const order = result.allCategories.map(c => c.header);
-    const i = order.indexOf(header);
+  const moveCategory = (id: string, dir: -1 | 1) => {
+    const order = result.allCategories.map(c => c.id);
+    const i = order.indexOf(id);
     const j = i + dir;
     if (i < 0 || j < 0 || j >= order.length) return;
     [order[i], order[j]] = [order[j], order[i]];
     patch({ order });
   };
+
+  const highlights = useMemo(() => computeHighlights(result), [result]);
+  const hash = useMemo(() => resultsHash(result), [result]);
+  const [writing, setWriting] = useState(false);
+  const writeHighlights = async () => {
+    setWriting(true);
+    try {
+      const res = await fetch('/api/dawg-highlights', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ facts: highlightFacts(result, highlights) }),
+      });
+      const body = (await res.json().catch(() => ({}))) as Partial<HighlightsAi> & { error?: string };
+      if (!res.ok) throw new Error(body.error || `KD is unavailable (${res.status})`);
+      patch({ highlightsAi: { hash, captions: body.captions ?? {}, trends: body.trends ?? [] } });
+      toast({ title: 'KD wrote the highlights' });
+    } catch (e) {
+      toast({ title: 'Could not write highlights', description: e instanceof Error ? e.message : String(e), variant: 'destructive' });
+    } finally {
+      setWriting(false);
+    }
+  };
+  const ai = settings.highlightsAi;
+  const aiFresh = !!ai && ai.hash === hash;
 
   const slides = settings.slides ?? [];
   const setSlides = (next: IntroSlide[]) => patch({ slides: next });
@@ -222,7 +269,7 @@ export default function DawgOfTheYear() {
   return (
     <div className="min-h-screen page-bg">
       <CompetitionTheme theme={competition.theme} />
-      {showing && <DawgShow result={result} title={title} slides={slides} people={people} look={settings.pictures ?? 'photos'} onLookChange={v => patch({ pictures: v })} onExit={() => setShowing(false)} />}
+      {showing && <DawgShow result={result} title={title} slides={slides} people={people} look={settings.pictures ?? 'photos'} onLookChange={v => patch({ pictures: v })} highlights={settings.highlights !== false} highlightsAi={settings.highlightsAi} onExit={() => setShowing(false)} />}
 
       <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
         <div className="flex items-center justify-between gap-4">
@@ -337,64 +384,109 @@ export default function DawgOfTheYear() {
           </form>
         </section>
 
-        {/* 4. Categories and scoring */}
+        {/* 4. Points */}
         <section className="surface space-y-4 p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="section-title">Categories and scoring</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Each question in the form is a category. The most points overall wins Dawg of the Year.</p>
+              <h2 className="section-title">Points</h2>
+              <p className="mt-1 text-sm text-muted-foreground">What each place in an award is worth. The most points overall wins Dawg of the Year. Ties share the place.</p>
             </div>
-            {responses && (
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <Switch checked={peek} onCheckedChange={setPeek} /> Show leaders
-              </label>
+            <Button variant="outline" size="sm" onClick={() => patch({ points: DEFAULT_POINTS })}>
+              <RotateCcw className="h-4 w-4" /> Defaults
+            </Button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {KINDS.map(k => (
+              <div key={k.value} className="space-y-2 rounded-lg border border-border p-3">
+                <p className="font-semibold">{k.label} awards</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {PLACES.map((pl, i) => (
+                    <label key={pl} className="space-y-1">
+                      <span className="label">{pl}</span>
+                      <Input
+                        type="number"
+                        inputMode="numeric"
+                        value={points[k.value][i]}
+                        onChange={e => setPoints(k.value, i, Number(e.target.value) || 0)}
+                        className="h-9 tabular"
+                        aria-label={`${k.label} ${pl} place points`}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* 5. Awards */}
+        <section className="surface space-y-4 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="section-title">Awards</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {settings.awards ? 'Your imported list.' : 'The Dawg of the Year list is loaded.'} Each award is matched to the form question with the same name. Import a CSV with Award, Category, New and Last Year Winner columns to replace it.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input ref={awardsFileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importAwards(f); }} />
+              <Button variant="outline" size="sm" onClick={() => awardsFileRef.current?.click()}>
+                <FileUp className="h-4 w-4" /> Import CSV
+              </Button>
+              {settings.awards && (
+                <Button variant="outline" size="sm" onClick={() => patch({ awards: undefined, categories: {}, order: undefined })}>
+                  <RotateCcw className="h-4 w-4" /> Default list
+                </Button>
+              )}
+              {responses && (
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <Switch checked={peek} onCheckedChange={setPeek} /> Show leaders
+                </label>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {KINDS.map(k => {
+              const n = result.allCategories.filter(c => c.kind === k.value).length;
+              return <span key={k.value} className="chip">{n} {k.label.toLowerCase()}</span>;
+            })}
+            {responses && <span className="chip">{result.categories.length} in the show</span>}
+            {responses && result.allCategories.some(c => c.header === null) && (
+              <span className="chip">{result.allCategories.filter(c => c.header === null).length} not in the form</span>
             )}
           </div>
 
-          <div className="space-y-2">
-            <span className="label">How points work</span>
-            <Select value={settings.scoring ?? 'votes'} onValueChange={v => patch({ scoring: v as DawgSettings['scoring'] })}>
-              <SelectTrigger className="w-full sm:w-96"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="votes">Every vote is a point</SelectItem>
-                <SelectItem value="podium">Top three in each category get 5, 3 and 1</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {!responses ? (
-            <p className="text-sm text-muted-foreground">Generate from the sheet to see the categories.</p>
-          ) : (
-            <ol className="space-y-2">
-              {result.allCategories.map((c, k) => (
-                <li key={c.header} className="score-row flex flex-wrap items-center gap-3 p-3" data-off={!c.include || undefined}>
-                  <div className="flex flex-col">
-                    <button type="button" className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" onClick={() => moveCategory(c.header, -1)} disabled={k === 0} aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
-                    <button type="button" className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" onClick={() => moveCategory(c.header, 1)} disabled={k === result.allCategories.length - 1} aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
-                  </div>
-                  <div className="min-w-[12rem] flex-1 space-y-1">
-                    <Input
-                      value={settings.categories?.[c.header]?.title ?? c.title}
-                      onChange={e => setCategory(c.header, { title: e.target.value })}
-                      aria-label="Category name"
-                      className="h-9 font-semibold"
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      {c.totalVotes} {c.totalVotes === 1 ? 'vote' : 'votes'}
-                      {showPreview && c.winners.length > 0 && <>, leading: {c.winners.map(w => w.name).join(' and ')}</>}
-                    </p>
-                  </div>
-                  <Select value={String(weightOf(settings.categories?.[c.header]))} onValueChange={v => setCategory(c.header, { weight: Number(v) })}>
-                    <SelectTrigger className="h-9 w-40" aria-label="How this category counts"><SelectValue /></SelectTrigger>
-                    <SelectContent>{WEIGHTS.map(w => <SelectItem key={w.value} value={w.value}>{w.label}</SelectItem>)}</SelectContent>
-                  </Select>
-                  <label className="flex items-center gap-2 text-sm font-medium">
-                    <Switch checked={c.include} onCheckedChange={v => setCategory(c.header, { include: v })} /> In show
-                  </label>
-                </li>
-              ))}
-            </ol>
-          )}
+          <ol className="space-y-2">
+            {result.allCategories.map((c, k) => (
+              <li key={c.id} className="score-row flex flex-wrap items-center gap-3 p-3">
+                <div className="flex flex-col">
+                  <button type="button" className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" onClick={() => moveCategory(c.id, -1)} disabled={k === 0} aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
+                  <button type="button" className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" onClick={() => moveCategory(c.id, 1)} disabled={k === result.allCategories.length - 1} aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
+                </div>
+                <div className="min-w-[12rem] flex-1 space-y-1">
+                  <Input
+                    value={settings.categories?.[c.id]?.title ?? c.title}
+                    onChange={e => setCategory(c.id, { title: e.target.value })}
+                    aria-label="Award name"
+                    className="h-9 font-semibold"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {c.isNew ? 'New this year' : c.lastYear.label ? `Last year: ${c.lastYear.label}` : 'No winner last year'}
+                    {responses && (c.header === null ? '. Not in the form' : `. ${c.totalVotes} ${c.totalVotes === 1 ? 'vote' : 'votes'}`)}
+                    {showPreview && c.winners.length > 0 && `, leading: ${c.winners.map(w => w.name).join(' and ')}`}
+                  </p>
+                </div>
+                <Select value={c.kind} onValueChange={v => setCategory(c.id, { kind: v as AwardKind })}>
+                  <SelectTrigger className="h-9 w-36" aria-label="Award type"><SelectValue /></SelectTrigger>
+                  <SelectContent>{KINDS.map(x => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}</SelectContent>
+                </Select>
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <Switch checked={c.include} onCheckedChange={v => setCategory(c.id, { include: v })} /> In show
+                </label>
+              </li>
+            ))}
+          </ol>
           {result.skippedColumns.length > 0 && (
             <p className="text-xs text-muted-foreground">Left out as written answers: {result.skippedColumns.join(', ')}</p>
           )}
@@ -417,7 +509,47 @@ export default function DawgOfTheYear() {
           )}
         </section>
 
-        {/* 5. Show title and opening slides */}
+        {/* 6. Highlights */}
+        <section className="surface space-y-4 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="section-title">Highlights</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Slides just before the top three: the biggest landslide, the closest race, title defenders and more, from vote counts only. KD can write the captions and spot extra trends.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <Switch checked={settings.highlights !== false} onCheckedChange={v => patch({ highlights: v })} /> In show
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="chip">{highlights.length} highlights</span>
+            {aiFresh && <span className="chip">{ai!.trends.length} KD trends</span>}
+            {ai && !aiFresh && <span className="chip">Votes changed since KD wrote these</span>}
+            <Button variant="outline" size="sm" onClick={writeHighlights} disabled={writing || !highlights.length}>
+              {writing ? <Loader2 className="h-4 w-4 animate-spin" /> : <KdMark className="kd-mark--sm" />}
+              {ai ? 'Rewrite with KD' : 'Write with KD'}
+            </Button>
+          </div>
+          {showPreview && highlights.length > 0 && (
+            <ul className="space-y-2">
+              {highlights.map(h => (
+                <li key={h.id} className="score-row p-3">
+                  <p className="font-semibold">{h.title}: {h.stat}</p>
+                  <p className="text-sm text-muted-foreground">{(aiFresh && ai!.captions[h.id]) || h.body}</p>
+                </li>
+              ))}
+              {aiFresh && ai!.trends.map((t, k) => (
+                <li key={`t${k}`} className="score-row p-3">
+                  <p className="font-semibold">{t.title}</p>
+                  <p className="text-sm text-muted-foreground">{t.body}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* 7. Show title and opening slides */}
         <section className="surface space-y-4 p-5">
           <div>
             <h2 className="section-title">Opening slides</h2>
