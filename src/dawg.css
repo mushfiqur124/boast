@@ -162,7 +162,8 @@
 
 /* Photos in place of avatars: a framed cut-out card that sits where the figure would. */
 .dawg-fig--photo { place-items: end center; }
-.dawg-fig--photo img { width: 100%; height: 72%; object-fit: cover; border-radius: 1.25rem; border: 0.35rem solid hsl(var(--paper)); box-shadow: 0 8px 0 hsl(var(--edge-ink) / 0.55); background: hsl(var(--paper)); }
+.dawg-show .dawg-fig--photo { width: auto; aspect-ratio: 4 / 5; }
+.dawg-fig--photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 1.25rem; border: 0.35rem solid hsl(var(--paper)); box-shadow: 0 8px 0 hsl(var(--edge-ink) / 0.55); background: hsl(var(--paper)); }
 .dawg-fig--photo .dawg-fig-crown { top: 14%; width: 46%; }
 .dawg-face { border-radius: 999px; object-fit: cover; flex-shrink: 0; background: hsl(var(--paper)); }
 
@@ -207,3 +208,29 @@
 @media (max-width: 760px) {
   .dawg-reveal-detail { grid-template-columns: 1fr; justify-items: center; }
 }
+
+/* Both: the avatar points at a tilted polaroid of the real person. */
+.dawg-fig--both { display: block; aspect-ratio: auto; }
+.dawg-both-rig { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; }
+.dawg-polaroid {
+  position: absolute;
+  left: 88%;
+  top: 8%;
+  width: 74%;
+  aspect-ratio: 4 / 5;
+  padding: 6% 6% 18%;
+  background: hsl(var(--paper));
+  border-radius: 0.5rem;
+  box-shadow: 0 6px 0 hsl(var(--edge-ink) / 0.55);
+  transform: rotate(8deg);
+  animation: dawg-polaroid 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+  animation-delay: calc(var(--d, 0ms) + 350ms);
+}
+.dawg-polaroid img { width: 100%; height: 100%; object-fit: cover; border-radius: 0.25rem; }
+/* Leave room on the right for the polaroid. */
+.dawg-fig--both.dawg-reveal-fig { margin-right: calc(clamp(8rem, 26vh, 22rem) * 0.42); }
+.dawg-fig--both.dawg-place-fig { margin-right: calc(clamp(10rem, 34vh, 24rem) * 0.42); }
+.dawg-fig--both.dawg-champion-fig { margin-right: calc(clamp(10rem, 36vh, 32rem) * 0.42); }
+.dawg-lineup .dawg-fig--both { margin-right: 3rem; }
+.dawg-ctl--text { width: auto; padding: 0 0.875rem; font-weight: 800; font-size: 0.875rem; white-space: nowrap; }
+@keyframes dawg-polaroid { from { opacity: 0; transform: rotate(-30deg) scale(0.3); } to { opacity: 1; transform: rotate(8deg); } }

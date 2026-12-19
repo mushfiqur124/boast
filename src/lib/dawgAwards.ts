@@ -45,6 +45,9 @@ export interface IntroSlide {
 
 export type ScoringMode = 'votes' | 'podium';
 
+/** What the show draws for people: avatars, their photos, or the avatar showing off a photo. */
+export type PictureStyle = 'avatars' | 'photos' | 'both';
+
 export interface DawgSettings {
   scoring?: ScoringMode;
   /** Keyed by the sheet's column header. */
@@ -53,7 +56,8 @@ export interface DawgSettings {
   /** normaliseName(vote text) -> person id, or IGNORE. */
   aliases?: Record<string, string>;
   slides?: IntroSlide[];
-  /** person id -> photo URL (used instead of the avatar). */
+  pictures?: PictureStyle;
+  /** person id -> photo URL. */
   photos?: Record<string, string>;
   /** Show title, e.g. "Dawg of the Year 2026". */
   title?: string;

@@ -1,7 +1,7 @@
 // Full-screen Dawg of the Year show. The host clicks (or presses →/space) through:
 // title, intro slides, each category (question, then the winner), the race so far with the
 // top three hidden, 3rd and 2nd, a 3-2-1 drumroll, the Dawg of the Year, and final standings.
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight, Crown, Maximize2, Volume2, VolumeX, X } from 'lucide-react';
 import { AvatarRig, type Expression, type Pose } from '@/components/avatar/AvatarRig';
 import { Avatar } from '@/components/avatar/Avatar';
@@ -10,7 +10,7 @@ import { AnswerShape } from '@/components/trivia/AnswerShape';
 import { fireConfetti } from '@/components/trivia/podiumFx';
 import { music, setSoundOn, sfx, useSoundOn } from '@/lib/sound';
 import { ordinal } from '@/lib/activityFormat';
-import type { CategoryResult, DawgPerson, DawgResult, IntroSlide, Standing } from '@/lib/dawgAwards';
+import type { CategoryResult, DawgPerson, DawgResult, IntroSlide, PictureStyle, Standing } from '@/lib/dawgAwards';
 import '@/dawg.css';
 
 type Slide =
@@ -26,6 +26,10 @@ type Slide =
 
 const TONES = ['red', 'blue', 'yellow', 'green'] as const;
 
+const LookContext = createContext<PictureStyle>('photos');
+const LOOKS: PictureStyle[] = ['avatars', 'photos', 'both'];
+const LOOK_LABEL: Record<PictureStyle, string> = { avatars: 'Avatars', photos: 'Photos', both: 'Avatars with photos' };
+
 const colourOf = (p: DawgPerson) => teamColor(p.teamId ?? p.id);
 
 function Figure({ person, pose = 'stand', expression = 'happy', size, crown, className, style }: {
@@ -37,12 +41,36 @@ function Figure({ person, pose = 'stand', expression = 'happy', size, crown, cla
   className?: string;
   style?: CSSProperties;
 }) {
+  const look = useContext(LookContext);
   const traits = parseTraits(person.avatar);
-  if (person.photo) {
+  if (person.photo && look === 'photos') {
     return (
       <div className={`dawg-fig dawg-fig--photo ${className ?? ''}`} style={style}>
         {crown && <Crown className="dawg-fig-crown" aria-hidden />}
         <img src={person.photo} alt={person.name} draggable={false} />
+      </div>
+    );
+  }
+  if (person.photo && look === 'both') {
+    // The avatar shows off a polaroid of the real person: pointing at it, or holding it up.
+    const showOff: Pose = pose === 'slump' || pose === 'facepalm' || pose === 'shrug' ? pose : 'point';
+    return (
+      <div className={`dawg-fig dawg-fig--both ${className ?? ''}`} style={style}>
+        {crown && <Crown className="dawg-fig-crown" aria-hidden />}
+        <div className="dawg-both-rig">
+          <AvatarRig
+            traits={traits}
+            standIn={traits ? null : colourOf(person)}
+            standInLabel={traits ? null : initialsOf(person.name)}
+            pose={showOff}
+            expression={expression}
+            style={{ width: '100%', height: '100%' }}
+            title={person.name}
+          />
+        </div>
+        <div className="dawg-polaroid" aria-hidden>
+          <img src={person.photo} alt="" draggable={false} />
+        </div>
       </div>
     );
   }
@@ -69,13 +97,23 @@ const joinNames = (people: DawgPerson[]) =>
 const votesLabel = (n: number) => `${n} vote${n === 1 ? '' : 's'}`;
 const pointsLabel = (n: number) => `${n} point${Math.abs(n) === 1 ? '' : 's'}`;
 
-export function DawgShow({ result, title, slides: intro, people, onExit }: {
+export function DawgShow({ result, title, slides: intro, people, onExit, look: initialLook = 'photos', onLookChange }: {
   result: DawgResult;
   title: string;
   slides: IntroSlide[];
   people: DawgPerson[];
   onExit: () => void;
+  look?: PictureStyle;
+  onLookChange?: (look: PictureStyle) => void;
 }) {
+  const [look, setLook] = useState<PictureStyle>(initialLook);
+  const cycleLook = useCallback(() => {
+    setLook(l => {
+      const next = LOOKS[(LOOKS.indexOf(l) + 1) % LOOKS.length];
+      onLookChange?.(next);
+      return next;
+    });
+  }, [onLookChange]);
   const soundOn = useSoundOn();
   const rootRef = useRef<HTMLDivElement>(null);
   const [i, setI] = useState(0);
@@ -115,10 +153,11 @@ export function DawgShow({ result, title, slides: intro, people, onExit }: {
         prev();
       } else if (e.key === 'Escape' && !document.fullscreenElement) onExit();
       else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+      else if (e.key === 'p' || e.key === 'P') cycleLook();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [next, prev, onExit]);
+  }, [next, prev, onExit, cycleLook]);
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -194,6 +233,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit }: {
   const champStanding = result.standings.filter(s => s.rank === 1);
 
   return (
+    <LookContext.Provider value={look}>
     <div ref={rootRef} className="dawg-show" data-kind={slide.kind} onClick={onStageClick} role="presentation">
       <div className="dawg-bg-shapes" aria-hidden>
         {[0, 1, 2, 3].map(k => <AnswerShape key={k} index={k} className="dawg-bg-shape" />)}
@@ -316,16 +356,19 @@ export function DawgShow({ result, title, slides: intro, people, onExit }: {
           {soundOn ? <Volume2 /> : <VolumeX />}
         </button>
         <button type="button" onClick={toggleFullscreen} aria-label="Full screen" className="dawg-ctl"><Maximize2 /></button>
+        <button type="button" onClick={cycleLook} className="dawg-ctl dawg-ctl--text" title="Switch pictures (P)">{LOOK_LABEL[look]}</button>
         <span className="dawg-progress tabular" aria-live="polite">{i + 1} / {slides.length}</span>
         <button type="button" onClick={prev} aria-label="Previous slide" className="dawg-ctl" disabled={i === 0}><ChevronLeft /></button>
         <button type="button" onClick={next} aria-label="Next slide" className="dawg-ctl" disabled={i === slides.length - 1}><ChevronRight /></button>
       </div>
     </div>
+    </LookContext.Provider>
   );
 }
 
 function Face({ person, size }: { person: DawgPerson; size: number }) {
-  if (person.photo) return <img src={person.photo} alt="" className="dawg-face" style={{ width: size, height: size }} draggable={false} />;
+  const look = useContext(LookContext);
+  if (person.photo && look !== 'avatars') return <img src={person.photo} alt="" className="dawg-face" style={{ width: size, height: size }} draggable={false} />;
   return <Avatar traits={person.avatar} name={person.name} colorKey={person.teamId ?? person.id} size={size} decorative />;
 }
 
