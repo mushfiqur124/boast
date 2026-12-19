@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Copy, Share2, Trophy, AlertCircle, Eye, Flag, Users, Swords, SlidersHorizontal, BarChart3, Settings } from "lucide-react";
+import { Copy, Share2, Trophy, Award, AlertCircle, Eye, Flag, Users, Swords, SlidersHorizontal, BarChart3, Settings } from "lucide-react";
 import { KdMark } from "@/components/KdMark";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
@@ -150,6 +150,13 @@ const Competition = () => {
     return (
       <>
         <CompetitionTheme theme={competition.theme} />
+        <div className="page-bg px-4 pt-6 sm:px-6">
+          <a href={`/dawg/${code}`} className="score-row mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 font-semibold">
+            <Award className="h-5 w-5 shrink-0" aria-hidden />
+            <span className="flex-1">Dawg of the Year: load the votes and run the show</span>
+            <span aria-hidden>→</span>
+          </a>
+        </div>
         <CompetitionResults competitionCode={code} competitionId={competition.id} />
       </>
     );
@@ -209,6 +216,12 @@ const Competition = () => {
               </button>
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              <Button variant="outline" size="sm" asChild>
+                <a href={`/dawg/${code}`}>
+                  <Award className="h-4 w-4" />
+                  <span className="hidden sm:inline">Dawg of the Year</span>
+                </a>
+              </Button>
               <Button variant="outline" size="sm" onClick={shareViewOnlyUrl}>
                 <Eye className="h-4 w-4" />
                 <span className="hidden sm:inline">Share view</span>

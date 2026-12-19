@@ -15,6 +15,12 @@ export type Database = {
         Update: { competition_id?: string; content?: Json; created_at?: string; data_hash?: string; id?: string; model?: string | null }
         Relationships: []
       }
+      dawg_awards: {
+        Row: { competition_id: string; fetched_at: string | null; responses: Json | null; settings: Json; sheet_url: string | null; updated_at: string }
+        Insert: { competition_id: string; fetched_at?: string | null; responses?: Json | null; settings?: Json; sheet_url?: string | null; updated_at?: string }
+        Update: { competition_id?: string; fetched_at?: string | null; responses?: Json | null; settings?: Json; sheet_url?: string | null; updated_at?: string }
+        Relationships: []
+      }
       activities: {
         Row: {
           individual_bonuses: boolean

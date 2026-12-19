@@ -1,0 +1,167 @@
+/* Dawg of the Year show: a full-screen Kahoot-style stage. Solid colours from the tokens. */
+:root { --dawg-blue-deep: 213 83% 34%; --dawg-blue-ray: 213 83% 50%; }
+.dawg-show {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  background: hsl(var(--surface-purple));
+  color: hsl(var(--paper));
+  font-family: var(--font-display, system-ui, sans-serif);
+  cursor: pointer;
+  user-select: none;
+}
+.dawg-show[data-kind="champion"] { background: hsl(var(--k-blue)); }
+.dawg-show[data-kind="drumroll"] { background: hsl(var(--edge-ink)); }
+
+.dawg-bg-shapes { position: absolute; inset: 0; pointer-events: none; }
+.dawg-show svg.dawg-bg-shape { position: absolute; width: 22vmin; height: 22vmin; fill: hsl(var(--edge-purple)); }
+.dawg-bg-shape:nth-child(1) { left: -6vmin; top: -5vmin; transform: rotate(-14deg); }
+.dawg-bg-shape:nth-child(2) { right: -5vmin; top: 12vmin; transform: rotate(18deg); }
+.dawg-bg-shape:nth-child(3) { left: 6vmin; bottom: -8vmin; }
+.dawg-bg-shape:nth-child(4) { right: 8vmin; bottom: -6vmin; transform: rotate(-22deg); }
+.dawg-show[data-kind="champion"] .dawg-bg-shape { fill: hsl(var(--dawg-blue-deep)); }
+.dawg-show[data-kind="drumroll"] .dawg-bg-shape { fill: hsl(var(--edge-deep)); }
+
+.dawg-stage { position: relative; height: 100%; display: grid; place-items: center; padding: 4vmin 5vmin 6.5rem; }
+.dawg-slide { width: min(1200px, 100%); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2.5vmin; animation: dawg-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+.dawg-h1 { font-size: clamp(2.75rem, 8vw, 7.5rem); line-height: 0.95; font-weight: 900; letter-spacing: -0.03em; text-wrap: balance; }
+.dawg-h2 { font-size: clamp(2rem, 5vw, 4.25rem); line-height: 1; font-weight: 900; letter-spacing: -0.02em; text-wrap: balance; }
+.dawg-sub { font-size: clamp(1.125rem, 2.2vw, 1.75rem); font-weight: 700; color: hsl(var(--edge-soft)); text-wrap: balance; }
+.dawg-count { font-size: clamp(1rem, 1.8vw, 1.375rem); font-weight: 800; padding: 0.375rem 1rem; border-radius: 999px; background: hsl(var(--paper)); color: hsl(var(--surface-ink)); }
+
+/* Title */
+.dawg-title-crowns { display: flex; gap: 1.5vmin; }
+.dawg-show svg.dawg-title-shape { width: 7vmin; height: 7vmin; animation: dawg-bounce 1.6s ease-in-out infinite; }
+.dawg-title-shape:nth-child(1) { fill: hsl(var(--k-red)); }
+.dawg-title-shape:nth-child(2) { fill: hsl(var(--k-blue)); animation-delay: 0.15s; }
+.dawg-title-shape:nth-child(3) { fill: hsl(var(--k-yellow)); animation-delay: 0.3s; }
+.dawg-title-shape:nth-child(4) { fill: hsl(var(--k-green)); animation-delay: 0.45s; }
+.dawg-lineup { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 0.5vmin 1.5vmin; margin-top: 2vmin; }
+.dawg-lineup li { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; animation: dawg-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; animation-delay: var(--d, 0ms); }
+.dawg-lineup .dawg-fig { width: clamp(4rem, 9vmin, 7.5rem); height: clamp(7.2rem, 16.2vmin, 13.5rem); }
+.dawg-lineup span { font-size: clamp(0.875rem, 1.5vw, 1.125rem); font-weight: 800; }
+
+.dawg-fig { position: relative; display: grid; place-items: end center; }
+.dawg-fig-crown { position: absolute; top: -12%; left: 50%; width: 40%; height: auto; transform: translateX(-50%) rotate(-8deg); fill: hsl(var(--k-crown)); color: hsl(var(--k-crown-ink)); animation: dawg-crown 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; animation-delay: calc(var(--d, 0ms) + 900ms); z-index: 1; }
+
+/* Intro slides (from the deck) */
+.dawg-intro-body { display: grid; gap: 1.5vmin; max-width: 60rem; }
+.dawg-intro-body p { font-size: clamp(1.25rem, 2.8vw, 2.25rem); font-weight: 700; line-height: 1.25; animation: dawg-in 0.5s ease-out both; animation-delay: var(--d, 0ms); }
+
+/* Category question */
+.dawg-ask { padding: 5vmin 4vmin; border-radius: 2rem; background: hsl(var(--tone)); box-shadow: 0 10px 0 hsl(var(--tone-edge)); }
+[data-tone="red"] { --tone: var(--k-red); --tone-edge: var(--k-red-edge); }
+[data-tone="blue"] { --tone: var(--k-blue); --tone-edge: 213 83% 26%; }
+[data-tone="yellow"] { --tone: var(--k-yellow); --tone-edge: var(--edge-gold); }
+[data-tone="green"] { --tone: var(--k-green); --tone-edge: 107 84% 17%; }
+.dawg-show svg.dawg-ask-shape { width: 12vmin; height: 12vmin; fill: hsl(var(--paper)); animation: dawg-spin 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.dawg-ask .dawg-sub { color: hsl(var(--paper)); }
+
+/* Category winner */
+.dawg-reveal-cat { font-size: clamp(1.5rem, 3.4vw, 2.75rem); font-weight: 900; padding: 0.5rem 1.5rem; border-radius: 1rem; background: hsl(var(--tone)); box-shadow: 0 5px 0 hsl(var(--tone-edge)); }
+.dawg-reveal-figs { display: flex; justify-content: center; gap: 2vmin; }
+.dawg-reveal-fig { height: clamp(9rem, 30vh, 25rem); width: calc(clamp(9rem, 30vh, 25rem) * 0.56); animation: dawg-jump 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; animation-delay: var(--d, 0ms); }
+.dawg-reveal-name { font-size: clamp(2.5rem, 7vw, 6rem); line-height: 0.95; font-weight: 900; letter-spacing: -0.03em; animation: dawg-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) 0.25s both; }
+
+/* Bars */
+.dawg-bars { width: min(52rem, 100%); display: grid; gap: 0.625rem; }
+.dawg-bar {
+  display: grid;
+  grid-template-columns: auto auto minmax(6rem, 11rem) 1fr 3.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.375rem 0.875rem 0.375rem 0.5rem;
+  border-radius: 1rem;
+  background: hsl(var(--paper));
+  color: hsl(var(--surface-ink));
+  box-shadow: 0 4px 0 hsl(var(--edge-ink) / 0.55);
+  animation: dawg-slide-in 0.45s ease-out both;
+  animation-delay: var(--d, 0ms);
+}
+.dawg-reveal .dawg-bar { grid-template-columns: auto minmax(6rem, 11rem) 1fr 3rem; }
+.dawg-bar[data-first] { background: hsl(var(--k-crown)); box-shadow: 0 4px 0 hsl(var(--edge-gold)); }
+.dawg-bar[data-hidden] { background: hsl(var(--edge-purple)); color: hsl(var(--paper)); box-shadow: 0 4px 0 hsl(var(--edge-deep)); }
+.dawg-bar-rank { font-weight: 900; font-size: 1.125rem; min-width: 2.5rem; text-align: left; }
+.dawg-bar-name { font-weight: 800; font-size: clamp(1rem, 1.8vw, 1.375rem); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dawg-bar-track { height: 1rem; border-radius: 999px; background: hsl(var(--surface-tint)); overflow: hidden; }
+.dawg-bar[data-hidden] .dawg-bar-track { background: hsl(var(--edge-ink)); }
+.dawg-bar-fill { display: block; height: 100%; width: var(--w); border-radius: inherit; background: hsl(var(--surface-purple)); transform-origin: left; animation: dawg-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--d, 0ms) + 150ms); }
+.dawg-bar[data-first] .dawg-bar-fill { background: hsl(var(--surface-ink)); }
+.dawg-bar[data-hidden] .dawg-bar-fill { background: hsl(var(--edge-purple)); }
+.dawg-bar-value { font-weight: 900; font-size: 1.375rem; text-align: right; }
+.dawg-bar-mystery { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; background: hsl(var(--paper)); color: hsl(var(--surface-purple)); font-weight: 900; }
+
+/* 3rd and 2nd */
+.dawg-place-badge { font-size: clamp(1.5rem, 3vw, 2.5rem); font-weight: 900; padding: 0.5rem 1.5rem; border-radius: 1rem; color: hsl(var(--surface-ink)); background: hsl(var(--paper)); box-shadow: 0 5px 0 hsl(var(--edge-ink) / 0.55); }
+.dawg-place[data-place="2"] .dawg-place-badge { background: hsl(var(--silver, 220 9% 78%)); }
+.dawg-place[data-place="3"] .dawg-place-badge { background: hsl(var(--bronze, 28 60% 60%)); }
+.dawg-place-figs { display: flex; gap: 2vmin; }
+.dawg-place-fig { height: clamp(10rem, 34vh, 24rem); width: calc(clamp(10rem, 34vh, 24rem) * 0.56); animation: dawg-jump 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; animation-delay: var(--d, 0ms); }
+
+/* Drumroll */
+.dawg-reveal-count { width: 30vmin; height: 30vmin; }
+.dawg-reveal-count .reveal-count-num { font-size: 15vmin; }
+
+/* Champion */
+.dawg-champion { position: relative; gap: 1.6vh; }
+.dawg-champion .dawg-fig-crown { top: -8%; }
+.dawg-rays {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 160vmax;
+  height: 160vmax;
+  margin: -80vmax 0 0 -80vmax;
+  background: repeating-conic-gradient(hsl(var(--dawg-blue-ray)) 0deg 10deg, hsl(var(--k-blue)) 10deg 20deg);
+  border-radius: 50%;
+  animation: dawg-rays 30s linear infinite;
+  z-index: -1;
+}
+.dawg-champion-kicker { display: inline-flex; align-items: center; gap: 0.625rem; font-size: clamp(1.5rem, 3.4vw, 2.75rem); font-weight: 900; padding: 0.5rem 1.5rem; border-radius: 1rem; background: hsl(var(--k-crown)); color: hsl(var(--surface-ink)); box-shadow: 0 5px 0 hsl(var(--edge-gold)); animation: dawg-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+.dawg-champion-kicker svg { width: 1.1em; height: 1.1em; fill: hsl(var(--surface-ink)); }
+.dawg-champion-figs { display: flex; gap: 3vmin; }
+.dawg-champion-fig { height: clamp(10rem, 36vh, 32rem); width: calc(clamp(10rem, 36vh, 32rem) * 0.56); animation: dawg-launch 1s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; animation-delay: var(--d, 0ms); }
+.dawg-champion-name { font-size: clamp(3rem, min(11vw, 15vh), 10rem); line-height: 0.9; font-weight: 900; letter-spacing: -0.04em; text-wrap: balance; animation: dawg-slam 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.7s both; }
+.dawg-champion-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 11rem)); gap: 0.75rem; animation: dawg-in 0.5s ease-out 1s both; }
+.dawg-won { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; max-width: 50rem; }
+.dawg-won .chip { font-size: 1rem; padding: 0.25rem 0.875rem; background: hsl(var(--paper)); color: hsl(var(--surface-ink)); animation: dawg-pop 0.4s ease-out both; animation-delay: var(--d, 0ms); }
+
+/* Controls */
+.dawg-controls { position: absolute; left: 50%; bottom: 1.25rem; transform: translateX(-50%); display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem; border-radius: 999px; background: hsl(var(--edge-ink)); cursor: default; }
+.dawg-ctl { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 999px; color: hsl(var(--paper)); transition: background-color 0.15s; }
+.dawg-ctl:hover:not(:disabled) { background: hsl(var(--edge-purple)); }
+.dawg-ctl:disabled { opacity: 0.4; }
+.dawg-ctl:focus-visible { outline: 3px solid hsl(var(--k-crown)); outline-offset: 2px; }
+.dawg-ctl:active:not(:disabled) { transform: translateY(1px); }
+.dawg-ctl svg { width: 1.25rem; height: 1.25rem; }
+.dawg-progress { min-width: 4rem; text-align: center; font-weight: 800; font-size: 0.9375rem; }
+
+@keyframes dawg-in { from { opacity: 0; transform: translateY(24px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes dawg-pop { 0% { opacity: 0; transform: scale(0.5); } 70% { opacity: 1; transform: scale(1.08); } 100% { opacity: 1; transform: none; } }
+@keyframes dawg-slam { 0% { opacity: 0; transform: scale(2.4); } 60% { opacity: 1; transform: scale(0.95); } 100% { opacity: 1; transform: none; } }
+@keyframes dawg-jump { 0% { opacity: 0; transform: translateY(60%) scale(0.6); } 60% { opacity: 1; transform: translateY(-8%) scale(1.04); } 100% { opacity: 1; transform: none; } }
+@keyframes dawg-launch { 0% { opacity: 0; transform: translateY(120%) scale(0.4); } 55% { opacity: 1; transform: translateY(-12%) scale(1.08); } 75% { transform: translateY(3%) scale(0.98); } 100% { opacity: 1; transform: none; } }
+@keyframes dawg-crown { 0% { opacity: 0; transform: translate(-50%, -300%) rotate(-40deg); } 100% { opacity: 1; transform: translateX(-50%) rotate(-8deg); } }
+@keyframes dawg-spin { from { opacity: 0; transform: rotate(-180deg) scale(0.3); } to { opacity: 1; transform: none; } }
+@keyframes dawg-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-18%); } }
+@keyframes dawg-slide-in { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+@keyframes dawg-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes dawg-rays { to { transform: rotate(360deg); } }
+
+@media (max-width: 640px) {
+  .dawg-bar { grid-template-columns: auto auto 1fr 2.5rem; }
+  .dawg-bar .dawg-bar-track { display: none; }
+  .dawg-reveal .dawg-bar { grid-template-columns: auto 1fr 2.5rem; }
+  .dawg-champion-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dawg-show *, .dawg-show *::before { animation: none !important; }
+}
+
+/* Photos in place of avatars: a framed cut-out card that sits where the figure would. */
+.dawg-fig--photo { place-items: end center; }
+.dawg-fig--photo img { width: 100%; height: 72%; object-fit: cover; border-radius: 1.25rem; border: 0.35rem solid hsl(var(--paper)); box-shadow: 0 8px 0 hsl(var(--edge-ink) / 0.55); background: hsl(var(--paper)); }
+.dawg-fig--photo .dawg-fig-crown { top: 14%; width: 46%; }
+.dawg-face { border-radius: 999px; object-fit: cover; flex-shrink: 0; background: hsl(var(--paper)); }

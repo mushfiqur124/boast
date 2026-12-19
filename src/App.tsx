@@ -10,6 +10,7 @@ import ViewOnly from "./pages/ViewOnly";
 import NotFound from "./pages/NotFound";
 import Play from "./pages/Play";
 import PlayerHome from "./pages/PlayerHome";
+import DawgOfTheYear from "./pages/DawgOfTheYear";
 
 const queryClient = new QueryClient();
 
@@ -25,6 +26,7 @@ const App = () => (
           <Route path="/view/:code" element={<ViewOnly />} />
           <Route path="/play/:code" element={<Play />} />
           <Route path="/p/:code" element={<PlayerHome />} />
+          <Route path="/dawg/:code" element={<DawgOfTheYear />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
