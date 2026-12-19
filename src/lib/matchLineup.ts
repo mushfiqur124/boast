@@ -202,3 +202,37 @@ export function parseLineupText(text: string, players: LineupPlayer[]): ParsedLi
   }
   return { matches, unknown: [...unknown], skipped };
 }
+
+// ---------- Everyone plays everyone ----------
+
+/**
+ * Every singles pairing between two teams, ordered in rounds so each player plays once a round
+ * (nobody plays back to back when it can be avoided). Pairs already in `existing` are skipped.
+ */
+export function roundRobinSingles(
+  teamA: string[], teamB: string[], existing: LineupMatch[] = [],
+): LineupMatch[] {
+  const key = (x: string, y: string) => [x, y].sort().join('|');
+  const have = new Set(
+    existing.filter(m => m.stage === 'main' && m.side1.length === 1 && m.side2.length === 1)
+      .map(m => key(m.side1[0], m.side2[0])),
+  );
+  const todo: [string, string][] = [];
+  for (const a of teamA) for (const b of teamB) if (!have.has(key(a, b))) todo.push([a, b]);
+  // Greedy order: never repeat a player from the last match when avoidable; rest whoever waited longest.
+  const lastPlayed: Record<string, number> = {};
+  const out: LineupMatch[] = [];
+  let prev: string[] = [];
+  while (todo.length) {
+    let best = 0, bestScore = Infinity;
+    todo.forEach(([a, b], k) => {
+      const score = (prev.includes(a) || prev.includes(b) ? 1e6 : 0) + (lastPlayed[a] ?? -1) + (lastPlayed[b] ?? -1);
+      if (score < bestScore) { bestScore = score; best = k; }
+    });
+    const [a, b] = todo.splice(best, 1)[0];
+    lastPlayed[a] = lastPlayed[b] = out.length;
+    prev = [a, b];
+    out.push({ id: newMatchId(), side1: [a], side2: [b], winner: null, stage: 'main' });
+  }
+  return out;
+}
