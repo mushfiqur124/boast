@@ -2,7 +2,7 @@
 // title, intro slides, each category (question, then the winner), the race so far with the
 // top three hidden, 3rd and 2nd, a 3-2-1 drumroll, the Dawg of the Year, and final standings.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ChevronLeft, ChevronRight, Crown, Maximize2, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Crown, FileDown, Maximize2, Volume2, VolumeX, X } from 'lucide-react';
 import { AvatarRig, type Expression, type Pose } from '@/components/avatar/AvatarRig';
 import { Avatar } from '@/components/avatar/Avatar';
 import { initialsOf, parseTraits, teamColor } from '@/components/avatar/traits';
@@ -16,6 +16,7 @@ import { KdMark } from '@/components/KdMark';
 import type { AwardKind, CategoryResult, DawgPerson, DawgResult, IntroSlide, PictureStyle, Standing } from '@/lib/dawgAwards';
 import { computeHighlights, resultsHash, type HighlightsAi } from '@/lib/dawgHighlights';
 import { fadeOut } from '@/lib/dawgMusic';
+import { exportSlidesPdf } from '@/lib/dawgPdf';
 import '@/dawg.css';
 
 type Slide =
@@ -239,6 +240,11 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
   const [jumping, setJumping] = useState(false);
   const [jumpTo, setJumpTo] = useState('');
   const [count, setCount] = useState(3);
+  // PDF export: steps through the slides quietly, every reveal already finished.
+  const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
+  const exportingRef = useRef(false);
+  const cancelExport = useRef(false);
+  const [exportError, setExportError] = useState(false);
 
   const slides = useMemo<Slide[]>(() => {
     const s: Slide[] = [{ kind: 'title' }];
@@ -307,6 +313,11 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
+      if (exportingRef.current) {
+        if (e.key === 'Escape') cancelExport.current = true;
+        e.preventDefault();
+        return;
+      }
       if (e.key === 'g' || e.key === 'G') {
         e.preventDefault();
         setJumpTo(String(i + 1));
@@ -337,7 +348,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
   useEffect(() => {
     const forward = i > lastIndex.current;
     lastIndex.current = i;
-    if (!forward) return;
+    if (!forward || exportingRef.current) return;
     switch (slide.kind) {
       case 'title':
         music.play('lobby');
@@ -388,7 +399,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
 
   // The drumroll counts itself down and moves on to the champion.
   useEffect(() => {
-    if (slide.kind !== 'drumroll') return;
+    if (slide.kind !== 'drumroll' || exportingRef.current) return;
     setCount(3);
     sfx('drumroll');
     const t = [
@@ -404,7 +415,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
 
   // The host's reveal song: starts on the Dawg of the Year, plays through the final standings.
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const inReveal = slide.kind === 'champion' || slide.kind === 'final';
+  const inReveal = (slide.kind === 'champion' || slide.kind === 'final') && !exporting;
   useEffect(() => {
     if (!revealTrack) return;
     const a = audioRef.current ?? new Audio(revealTrack.url);
@@ -421,16 +432,51 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
   useEffect(() => () => audioRef.current?.pause(), []);
 
   const onStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (exportingRef.current) return;
     if ((e.target as HTMLElement).closest('button, input, form')) return;
     const x = e.clientX / window.innerWidth;
     if (x < 0.25) prev();
     else next();
   };
 
+  // Every slide except the question cards (each reveal repeats the award name) and the
+  // countdown, which only makes sense live.
+  const pdfIndices = useMemo(() => slides.flatMap((s, k) => (s.kind === 'ask' || s.kind === 'drumroll' ? [] : [k])), [slides]);
+  const exportPdf = async () => {
+    if (exportingRef.current || !rootRef.current) return;
+    const back = i;
+    exportingRef.current = true;
+    cancelExport.current = false;
+    music.stop(0.2);
+    audioRef.current?.pause();
+    setExportError(false);
+    setExporting({ done: 0, total: pdfIndices.length });
+    try {
+      await exportSlidesPdf({
+        root: rootRef.current,
+        indices: pdfIndices,
+        goTo: k => new Promise<void>(resolve => {
+          setI(k);
+          window.setTimeout(resolve, 60);
+        }),
+        onProgress: (done, total) => setExporting({ done, total }),
+        cancelled: () => cancelExport.current,
+        filename: `${title.replace(/[^\w\s-]+/g, '').trim() || 'Dawg of the Year'}.pdf`,
+        skip: node => node.classList?.contains('dawg-controls') || node.classList?.contains('dawg-export-card'),
+      });
+    } catch (e) {
+      console.error('PDF export failed', e);
+      setExportError(true);
+    } finally {
+      exportingRef.current = false;
+      setExporting(null);
+      setI(back);
+    }
+  };
 
   return (
     <LookContext.Provider value={look}>
-    <div ref={rootRef} className="dawg-show" data-kind={slide.kind} onClick={onStageClick} role="presentation">
+    <div ref={rootRef} className="dawg-show" data-kind={slide.kind} data-exporting={exporting ? '' : undefined} onClick={onStageClick} role="presentation">
       <div className="dawg-bg-shapes" aria-hidden>
         {[0, 1, 2, 3].map(k => <AnswerShape key={k} index={k} className="dawg-bg-shape" />)}
       </div>
@@ -521,7 +567,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         )}
 
         {slide.kind === 'place' && (
-          <PlaceScene key={i} place={slide.place} standing={slide.standing} open={placeOpen} onOpen={() => setPlaceOpen(true)} />
+          <PlaceScene key={i} place={slide.place} standing={slide.standing} open={placeOpen || !!exporting} quiet={!!exporting} onOpen={() => setPlaceOpen(true)} />
         )}
 
         {slide.kind === 'drumroll' && (
@@ -535,7 +581,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         )}
 
         {slide.kind === 'champion' && (
-          <ChampionScene result={result} people={people} skip={champSkip} onDone={() => setChampDone(true)} ownMusic={!!revealTrack && soundOn} />
+          <ChampionScene key={exporting ? 'pdf' : 'live'} result={result} people={people} skip={champSkip} instant={!!exporting} onDone={() => setChampDone(true)} ownMusic={!!revealTrack && soundOn} />
         )}
 
         {slide.kind === 'final' && (
@@ -554,6 +600,9 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         </button>
         <button type="button" onClick={toggleFullscreen} aria-label="Full screen" className="dawg-ctl"><Maximize2 /></button>
         <button type="button" onClick={cycleLook} className="dawg-ctl dawg-ctl--text" title="Switch pictures (P)">{LOOK_LABEL[look]}</button>
+        <button type="button" onClick={() => void exportPdf()} className="dawg-ctl dawg-ctl--text" title="Download every slide as a PDF" disabled={!!exporting}>
+          <FileDown aria-hidden /> PDF
+        </button>
         {jumping ? (
           <form
             className="dawg-progress dawg-jump"
@@ -586,6 +635,21 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
         <button type="button" onClick={prev} aria-label="Previous slide" className="dawg-ctl" disabled={i === 0}><ChevronLeft /></button>
         <button type="button" onClick={next} aria-label="Next slide" className="dawg-ctl" disabled={i === slides.length - 1}><ChevronRight /></button>
       </div>
+      {exportError && !exporting && (
+        <div className="dawg-export-card" role="alert" onClick={e => e.stopPropagation()}>
+          <p className="dawg-export-title">Couldn't make the PDF</p>
+          <p>Try again, or try Chrome if this browser keeps failing.</p>
+          <button type="button" className="dawg-ctl dawg-ctl--text" onClick={() => setExportError(false)}>Close</button>
+        </div>
+      )}
+      {exporting && (
+        <div className="dawg-export-card" role="status" onClick={e => e.stopPropagation()}>
+          <p className="dawg-export-title">Making your PDF</p>
+          <p className="tabular">Slide {exporting.done} of {exporting.total}</p>
+          <div className="dawg-export-track"><div className="dawg-export-fill" style={{ width: `${(exporting.done / Math.max(1, exporting.total)) * 100}%` }} /></div>
+          <button type="button" className="dawg-ctl dawg-ctl--text" onClick={() => { cancelExport.current = true; }}>Cancel</button>
+        </div>
+      )}
     </div>
     </LookContext.Provider>
   );
@@ -773,7 +837,7 @@ function WonList({ result, people }: { result: DawgResult; people: DawgPerson[] 
 }
 
 /** 3rd or 2nd place: who could it be? Clues land one by one under a shaking silhouette. */
-function PlaceScene({ place, standing, open, onOpen }: { place: number; standing: Standing[]; open: boolean; onOpen: () => void }) {
+function PlaceScene({ place, standing, open, onOpen, quiet = false }: { place: number; standing: Standing[]; open: boolean; onOpen: () => void; quiet?: boolean }) {
   const [clues, setClues] = useState(0);
   const first = standing[0];
   const tie = standing.length > 1;
@@ -791,12 +855,12 @@ function PlaceScene({ place, standing, open, onOpen }: { place: number; standing
     return () => t.forEach(window.clearTimeout);
   }, [open, onOpen]);
   useEffect(() => {
-    if (!open) return;
+    if (!open || quiet) return;
     sfx('crash');
     sfx('cheer', 0.4);
     music.play('recap');
     fireConfetti(false);
-  }, [open]);
+  }, [open, quiet]);
   return (
     <div className="dawg-slide dawg-place" data-place={place} data-open={open || undefined}>
       <span className="dawg-place-badge">{open ? `${ordinal(place)} place` : `In ${ordinal(place)} place…`}</span>
@@ -854,13 +918,14 @@ function starBursts(): () => void {
   };
 }
 
-function ChampionScene({ result, people, skip, onDone, ownMusic }: { result: DawgResult; people: DawgPerson[]; skip: number; onDone: () => void; ownMusic: boolean }) {
+function ChampionScene({ result, people, skip, onDone, ownMusic, instant = false }: { result: DawgResult; people: DawgPerson[]; skip: number; onDone: () => void; ownMusic: boolean; instant?: boolean }) {
   const champs = result.champions;
   const top = result.standings.filter(s => s.rank === 1)[0];
-  const [beat, setBeat] = useState<Beat | 'dark'>('dark');
+  const [beat, setBeat] = useState<Beat | 'dark'>(instant ? 'done' : 'dark');
   const reached = (b: Beat) => beat !== 'dark' && BEATS[beat] >= BEATS[b];
 
   useEffect(() => {
+    if (instant) return;
     if (!ownMusic) sfx('drumroll');
     const timers = (Object.keys(BEATS) as Beat[]).map(b => window.setTimeout(() => setBeat(b), BEATS[b]));
     return () => timers.forEach(clearTimeout);
@@ -872,6 +937,7 @@ function ChampionScene({ result, people, skip, onDone, ownMusic }: { result: Daw
   }, [skip]);
 
   useEffect(() => {
+    if (instant) return;
     if (beat === 'lit') {
       sfx('crash');
       sfx('fanfare', 0.05);
@@ -886,7 +952,7 @@ function ChampionScene({ result, people, skip, onDone, ownMusic }: { result: Daw
     }
     if (beat === 'stats') sfx('boing');
     if (beat === 'done') onDone();
-  }, [beat, onDone, ownMusic]);
+  }, [beat, onDone, ownMusic, instant]);
 
   const name = joinNames(champs);
 
@@ -897,7 +963,7 @@ function ChampionScene({ result, people, skip, onDone, ownMusic }: { result: Daw
       data-named={reached('named') || undefined}
       data-crowd={reached('crowd') || undefined}
       data-stats={reached('stats') || undefined}
-      data-skipped={skip > 0 || undefined}
+      data-skipped={skip > 0 || instant || undefined}
     >
       <div className="dawg-epic-dark" aria-hidden />
       <div className="dawg-epic-beam dawg-epic-beam--l" aria-hidden />
