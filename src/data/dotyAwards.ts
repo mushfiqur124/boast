@@ -63,7 +63,7 @@ export const DEFAULT_AWARDS: Array<[string, AwardKind, boolean, string]> = [
   ["strongest dawg", "positive", true, ""],
   ["social nucleus / group leader dawg", "positive", true, ""],
   ["most Improved dawg", "positive", false, "Kaustav"],
-  ["who should be dawg of the year", "positive", false, "Amik"],
+  ["who should be dawg of the year", "prediction", false, "Amik"],
   ["most Lightweight Dawg", "negative", false, "Kaustav"],
   ["most Whipped Dawg", "negative", false, "Mushfiqur"],
   ["most Dumb Decision Making Dawg", "negative", false, "Kaustav"],

@@ -103,6 +103,9 @@ export const defaultAwards = (): Award[] =>
 
 export const awardsOf = (settings: DawgSettings): Award[] => settings.awards ?? defaultAwards();
 
+/** The "who should be Dawg of the Year" vote: always a no-points prediction. */
+export const isDotyPoll = (name: string) => /should\s+(?:be|win)\s+(?:the\s+)?dawg\s+of\s+the\s+year/i.test(name);
+
 export const DEFAULT_PICKS = { first: 10, runner: 5 };
 export function picksOf(settings: DawgSettings) {
   const p = settings.picks;
@@ -544,6 +547,9 @@ export function computeResult(r: Responses | null, people: DawgPerson[], setting
     if (e.lastYear !== undefined) a.lastYear = e.lastYear;
     entryOf.set(id, e);
   });
+  // "Who should be Dawg of the Year" is an opinion poll, never points toward the real thing,
+  // whatever a sheet or saved list says.
+  for (const a of awards) if (isDotyPoll(a.name)) a.kind = 'prediction';
 
   const lastYearOf = (label: string) => ({
     label,
