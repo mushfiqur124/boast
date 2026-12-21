@@ -103,7 +103,7 @@ export const defaultAwards = (): Award[] =>
 
 export const awardsOf = (settings: DawgSettings): Award[] => settings.awards ?? defaultAwards();
 
-export const DEFAULT_PICKS = { first: 2, runner: 1 };
+export const DEFAULT_PICKS = { first: 10, runner: 5 };
 export function picksOf(settings: DawgSettings) {
   const p = settings.picks;
   const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
