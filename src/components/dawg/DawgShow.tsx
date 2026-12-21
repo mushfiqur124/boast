@@ -35,7 +35,7 @@ type Slide =
 
 const TONES = ['red', 'blue', 'yellow', 'green'] as const;
 
-const LookContext = createContext<PictureStyle>('photos');
+const LookContext = createContext<PictureStyle>('both');
 const LOOKS: PictureStyle[] = ['avatars', 'photos', 'both'];
 const LOOK_LABEL: Record<PictureStyle, string> = { avatars: 'Avatars', photos: 'Photos', both: 'Avatars with photos' };
 
@@ -213,7 +213,7 @@ function revealStance(cat: CategoryResult, look: PictureStyle): Stance {
 
 const pointsLabel = (n: number) => `${n} point${Math.abs(n) === 1 ? '' : 's'}`;
 
-export function DawgShow({ result, title, slides: intro, people, onExit, look: initialLook = 'photos', onLookChange, highlights = true, highlightsAi, revealTrack }: {
+export function DawgShow({ result, title, slides: intro, people, onExit, look: initialLook = 'both', onLookChange, highlights = true, highlightsAi, revealTrack }: {
   result: DawgResult;
   title: string;
   slides: IntroSlide[];
@@ -547,7 +547,7 @@ export function DawgShow({ result, title, slides: intro, people, onExit, look: i
             <span className="dawg-count">Highlight {slide.n + 1}</span>
             <h2 className="dawg-h2">{slide.title}</h2>
             {slide.people.length > 0 && (
-              <div className="dawg-hl-figs">
+              <div className="dawg-hl-figs" style={{ '--n': slide.people.length } as CSSProperties}>
                 {slide.people.map((p, k) => (
                   <Figure key={p.id} person={p} pose={(['point', 'cheer', 'hips', 'flex'] as Pose[])[(slide.n + k) % 4]} expression={k % 2 ? 'smug' : 'happy'} className="dawg-hl-fig" style={{ '--d': `${200 + k * 140}ms` } as CSSProperties} />
                 ))}
@@ -674,7 +674,7 @@ function LastYear({ cat }: { cat: CategoryResult }) {
   if (!cat.lastYear.people.length) return <span className="dawg-last">No winner last year</span>;
   return (
     <div className="dawg-last">
-      <div className="dawg-last-figs">
+      <div className="dawg-last-figs" style={{ '--n': cat.lastYear.people.length } as CSSProperties}>
         {cat.lastYear.people.map((p, k) => (
           <Figure key={p.id} person={p} pose="hips" expression="smug" className="dawg-last-fig" style={{ '--d': `${400 + k * 150}ms` } as CSSProperties} />
         ))}
@@ -697,7 +697,7 @@ function Reveal({ cat, n }: { cat: CategoryResult; n: number }) {
       <h2 className="dawg-reveal-cat">{cat.title}</h2>
       {cat.winners.length ? (
         <>
-          <div className="dawg-reveal-figs">
+          <div className="dawg-reveal-figs" style={{ '--n': stance.kind === 'stomp' ? 2 : cat.winners.length } as CSSProperties}>
             {stance.kind === 'stomp' ? (
               <StompScene winner={cat.winners[0]} loser={stance.loser} className="dawg-reveal-stomp" />
             ) : cat.winners.map((p, k) => stanceOf(p) === 'belt' ? (
@@ -864,7 +864,7 @@ function PlaceScene({ place, standing, open, onOpen, quiet = false }: { place: n
   return (
     <div className="dawg-slide dawg-place" data-place={place} data-open={open || undefined}>
       <span className="dawg-place-badge">{open ? `${ordinal(place)} place` : `In ${ordinal(place)} place…`}</span>
-      <div className="dawg-place-figs">
+      <div className="dawg-place-figs" style={{ '--n': standing.length } as CSSProperties}>
         {standing.map((s, k) => (
           <Figure key={s.person.id} person={s.person} pose={open ? (place === 2 ? 'flex' : 'cheer') : 'stand'} expression={place === 2 ? 'smug' : 'happy'} className="dawg-place-fig" style={{ '--d': `${k * 150}ms` } as CSSProperties} />
         ))}
@@ -979,7 +979,7 @@ function ChampionScene({ result, people, skip, onDone, ownMusic, instant = false
         <div className="dawg-epic-orbit" aria-hidden>
           {[0, 1, 2, 3].map(k => <span key={k} className="dawg-epic-orbiter" style={{ '--k': k } as CSSProperties}><AnswerShape index={k} /></span>)}
         </div>
-        <div className="dawg-champion-figs">
+        <div className="dawg-champion-figs" style={{ '--n': champs.length } as CSSProperties}>
           {champs.map((p, k) => (
             <div key={p.id} className="dawg-epic-hop" style={{ '--d': `${k * 120}ms` } as CSSProperties}>
               <Figure person={p} pose="cheer" expression="happy" className="dawg-champion-fig" />

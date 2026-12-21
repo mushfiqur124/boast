@@ -439,3 +439,34 @@
 .dawg-export-track { width: 100%; height: 0.5rem; border-radius: 999px; background: hsl(var(--edge-purple)); overflow: hidden; }
 .dawg-export-fill { height: 100%; background: hsl(var(--k-crown)); transition: width 0.2s; }
 .dawg-ctl--text:has(svg) { display: inline-flex; align-items: center; }
+
+/* Figure rows always fit the screen: each figure's height shrinks with the number of people
+   in the row (--n). Sized for the widest look (avatar holding a polaroid, about 1.05x its
+   height), so photos and polaroids are never cut off at the edges. */
+.dawg-hl-figs, .dawg-reveal-figs, .dawg-place-figs, .dawg-champion-figs, .dawg-last-figs {
+  --n: 1;
+  --room: calc((84vw - (var(--n) - 1) * 2vmin) / (var(--n) * 1.05));
+  max-width: 100%;
+  justify-content: center;
+}
+.dawg-hl-figs { --fh: min(clamp(7rem, 24vh, 16rem), var(--room)); }
+.dawg-reveal-figs { --fh: min(clamp(8rem, 26vh, 22rem), var(--room)); }
+.dawg-reveal[data-many] .dawg-reveal-figs { --fh: min(clamp(7rem, 20vh, 16rem), var(--room)); }
+.dawg-place-figs { --fh: min(clamp(10rem, 34vh, 24rem), var(--room)); }
+.dawg-champion-figs { --fh: min(clamp(10rem, 36vh, 32rem), var(--room)); }
+.dawg-epic-main .dawg-champion-figs { --fh: min(clamp(8rem, 27vh, 24rem), var(--room)); }
+.dawg-last-figs { --fh: min(clamp(7rem, 22vh, 14rem), var(--room)); }
+.dawg-show .dawg-hl-fig, .dawg-show .dawg-reveal-fig, .dawg-show .dawg-place-fig,
+.dawg-show .dawg-champion-fig, .dawg-show .dawg-epic-main .dawg-champion-fig, .dawg-show .dawg-last-fig,
+.dawg-show .dawg-reveal[data-many] .dawg-reveal-fig {
+  height: var(--fh); width: calc(var(--fh) * 0.56); flex: none;
+}
+.dawg-show .dawg-fig--photo.dawg-hl-fig, .dawg-show .dawg-fig--photo.dawg-reveal-fig, .dawg-show .dawg-fig--photo.dawg-place-fig,
+.dawg-show .dawg-fig--photo.dawg-champion-fig, .dawg-show .dawg-fig--photo.dawg-last-fig { width: calc(var(--fh) * 0.8); }
+.dawg-show .dawg-fig--both.dawg-hl-fig, .dawg-show .dawg-fig--both.dawg-reveal-fig, .dawg-show .dawg-fig--both.dawg-place-fig,
+.dawg-show .dawg-fig--both.dawg-champion-fig, .dawg-show .dawg-fig--both.dawg-last-fig,
+.dawg-show .dawg-reveal[data-many] .dawg-fig--both.dawg-reveal-fig,
+.dawg-show .dawg-epic-main .dawg-fig--both.dawg-champion-fig { margin-right: calc(var(--fh) * 0.45); }
+/* Big highlight numbers wrap instead of running off the edge. */
+.dawg-hl { max-width: 94vw; }
+.dawg-hl-stat { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; font-size: clamp(1.75rem, min(5vw, 8vh), 4.25rem); line-height: 1.05; margin-top: 0.5vh; }
