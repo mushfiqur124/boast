@@ -8,6 +8,7 @@ import { savePlayerAvatar, type PlayerIdentity } from '@/lib/playerSession';
 import { Avatar } from '@/components/avatar/Avatar';
 import { parseTraits } from '@/components/avatar/traits';
 import { ThemeBackdrop } from '@/components/theme/theme';
+import { lockScroll } from '@/lib/scrollLock';
 
 const AvatarEditor = lazy(() => import('@/components/avatar/AvatarEditor').then(m => ({ default: m.AvatarEditor })));
 const RecapRowPlayer = lazy(() => import('@/components/recap/RecapPlayer').then(m => ({ default: m.RecapRowPlayer })));
@@ -53,12 +54,11 @@ export function AvatarEditorSlot({ open, onClose, token, identity, onSaved, onSi
 
   useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlock = lockScroll();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = prev;
+      unlock();
       window.removeEventListener('keydown', onKey);
     };
   }, [open, onClose]);

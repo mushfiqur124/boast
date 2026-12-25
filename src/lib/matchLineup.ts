@@ -34,6 +34,8 @@ export const sideTeam = (side: string[], players: LineupPlayer[], choices?: stri
   players.find(p => p.id === (side[0] ?? choices?.[0]))?.team_id ?? null;
 
 export interface Tally {
+  /** Games between teammates: who beat whom. They don't count as wins or losses for anyone. */
+  teammateWins: Record<string, string[]>;
   mainWins: Record<string, number>;
   tiebreakWins: Record<string, number>;
   /** Wins that count for the team result: main, plus tiebreak only when main is level. */
@@ -56,6 +58,7 @@ export function tallyLineup(matches: LineupMatch[], players: LineupPlayer[], tea
   const tiebreakWins = zero();
   const playerWins: Record<string, number> = {};
   const playerLosses: Record<string, number> = {};
+  const teammateWins: Record<string, string[]> = {};
   let mainPlayed = 0, mainTotal = 0, tiebreakPlayed = 0, tiebreakTotal = 0;
 
   for (const m of matches) {
@@ -63,6 +66,16 @@ export function tallyLineup(matches: LineupMatch[], players: LineupPlayer[], tea
     if (!m.winner || !matchReady(m)) continue;
     const won = m.winner === 1 ? m.side1 : m.side2;
     const lost = m.winner === 1 ? m.side2 : m.side1;
+    // Teammates playing each other: bragging rights only, no win or loss on the record.
+    const wonTeam = sideTeam(won, players);
+    if (wonTeam && wonTeam === sideTeam(lost, players)) {
+      for (const id of won) {
+        teammateWins[id] = [...(teammateWins[id] ?? []), ...lost];
+        playerWins[id] ??= 0; playerLosses[id] ??= 0;
+      }
+      for (const id of lost) { playerWins[id] ??= 0; playerLosses[id] ??= 0; }
+      continue;
+    }
     for (const id of won) { playerWins[id] = (playerWins[id] ?? 0) + 1; playerLosses[id] ??= 0; }
     for (const id of lost) { playerLosses[id] = (playerLosses[id] ?? 0) + 1; playerWins[id] ??= 0; }
     const team = sideTeam(won, players);
@@ -79,7 +92,7 @@ export function tallyLineup(matches: LineupMatch[], players: LineupPlayer[], tea
   const best = top(teamWins);
   const leaders = mainPlayed + tiebreakPlayed === 0 ? [] : teamIds.filter(id => teamWins[id] === best);
 
-  return { mainWins, tiebreakWins, teamWins, playerWins, playerLosses, mainPlayed, mainTotal, tiebreakPlayed, tiebreakTotal, mainTied, tiebreakCounts, leaders };
+  return { teammateWins, mainWins, tiebreakWins, teamWins, playerWins, playerLosses, mainPlayed, mainTotal, tiebreakPlayed, tiebreakTotal, mainTied, tiebreakCounts, leaders };
 }
 
 /** Played matches as rows for the matches table (winner_id is the winning side's lead player). */

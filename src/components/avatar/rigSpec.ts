@@ -157,7 +157,7 @@ export const EXPRESSIONS = ['neutral', 'happy', 'smug', 'angry', 'shocked', 'sad
 export type Expression = (typeof EXPRESSIONS)[number];
 
 /** Static body poses. Each is a set of part rotations in degrees (facing right). */
-export const POSES = ['stand', 'cheer', 'flex', 'fight', 'shrug', 'hips', 'point', 'slump', 'facepalm'] as const;
+export const POSES = ['stand', 'cheer', 'flex', 'fight', 'shrug', 'hips', 'point', 'slump', 'facepalm', 'raise', 'stomp'] as const;
 export type Pose = (typeof POSES)[number];
 
 export const POSE_ROTATIONS: Record<Pose, Partial<Record<PartName, number>>> = {
@@ -171,6 +171,10 @@ export const POSE_ROTATIONS: Record<Pose, Partial<Record<PartName, number>>> = {
   point: { 'arm-l-upper': 7, 'arm-r-upper': -95, 'arm-l-lower': -3, 'arm-r-lower': -4 },
   slump: { 'arm-l-upper': 2, 'arm-r-upper': -2, head: 14, torso: 4 },
   facepalm: { 'arm-l-upper': 7, 'arm-r-upper': -150, 'arm-l-lower': -3, 'arm-r-lower': -93, head: 8 },
+  // One fist straight up (holding a title belt or a flag), the other hand on the hip.
+  raise: { 'arm-l-upper': 32, 'arm-r-upper': -150, 'arm-l-lower': -70, 'arm-r-lower': -10, head: -6 },
+  // Front foot up on something knee-high (a beaten rival), both arms flexing, leaning back.
+  stomp: { 'leg-r-upper': -95, 'leg-r-lower': 95, 'arm-l-upper': 88, 'arm-r-upper': -88, 'arm-l-lower': 92, 'arm-r-lower': -92, torso: -5, head: -6 },
 };
 
 /** viewBox per crop. `bust` is head and shoulders (round avatars); `head` is tighter. */

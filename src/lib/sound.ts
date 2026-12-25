@@ -260,6 +260,42 @@ const SFX = {
       noise(c, o, { t: t + i * 0.045, dur: 0.05, f0: 1800, q: 0.8, peak: 0.08 + k * 0.3 });
     }
   },
+  /** One gunshot: a hard crack, a low body and a short tail. */
+  gunshot(c: Ctx, o: AudioNode, t: number) {
+    noise(c, o, { t, dur: 0.05, type: 'highpass', f0: 1500, peak: 1, attack: 0.001 });
+    noise(c, o, { t, dur: 0.28, type: 'lowpass', f0: 2400, f1: 300, peak: 0.75, attack: 0.002 });
+    tone(c, o, { type: 'sine', f0: 140, f1: 40, t, dur: 0.22, peak: 0.9, attack: 0.002 });
+  },
+  /** Assault-rifle burst: six fast rounds. */
+  burst(c: Ctx, o: AudioNode, t: number) {
+    for (let i = 0; i < 6; i++) {
+      const at = t + i * 0.075;
+      noise(c, o, { t: at, dur: 0.04, type: 'highpass', f0: 1800, peak: 0.85, attack: 0.001 });
+      noise(c, o, { t: at, dur: 0.12, type: 'lowpass', f0: 2000, f1: 350, peak: 0.6, attack: 0.002 });
+      tone(c, o, { type: 'sine', f0: 120, f1: 45, t: at, dur: 0.1, peak: 0.7, attack: 0.002 });
+    }
+  },
+  /** Gun being cocked: two metal clicks. */
+  cock(c: Ctx, o: AudioNode, t: number) {
+    noise(c, o, { t, dur: 0.03, f0: 3500, q: 4, peak: 0.6, attack: 0.001 });
+    noise(c, o, { t: t + 0.11, dur: 0.035, f0: 2600, q: 4, peak: 0.7, attack: 0.001 });
+  },
+  /** Rocket launch: a thump and a rising hiss. */
+  rocket(c: Ctx, o: AudioNode, t: number) {
+    tone(c, o, { type: 'sine', f0: 110, f1: 50, t, dur: 0.2, peak: 0.8 });
+    noise(c, o, { t, dur: 0.5, f0: 600, f1: 4000, q: 1.5, peak: 0.55, attack: 0.03 });
+  },
+  /** Big explosion: a deep boom and a long rumble. */
+  explosion(c: Ctx, o: AudioNode, t: number) {
+    noise(c, o, { t, dur: 0.12, type: 'highpass', f0: 800, peak: 0.9, attack: 0.002 });
+    noise(c, o, { t, dur: 1.4, type: 'lowpass', f0: 1400, f1: 120, peak: 1, attack: 0.004 });
+    tone(c, o, { type: 'sine', f0: 80, f1: 25, t, dur: 1.1, peak: 1, attack: 0.004 });
+    tone(c, o, { type: 'triangle', f0: 55, f1: 30, t: t + 0.05, dur: 0.9, peak: 0.5 });
+  },
+  /** Bomb timer beep. */
+  beep(c: Ctx, o: AudioNode, t: number) {
+    tone(c, o, { type: 'square', f0: 1760, t, dur: 0.09, peak: 0.25, attack: 0.002 });
+  },
 } satisfies Record<string, (c: Ctx, o: AudioNode, t: number) => void>;
 
 export type SfxName = keyof typeof SFX;
@@ -275,6 +311,9 @@ export function sfx(name: SfxName, delay = 0) {
 export function sfxForWord(word: string | null | undefined) {
   const w = (word ?? '').toUpperCase().replace(/[^A-Z]/g, '');
   if (!w) return sfx('bonk');
+  if (w.includes('BOOM') || w.includes('BLAM') && w.includes('KA')) return sfx('explosion');
+  if (w.includes('BRR') || w.includes('RATATAT')) return sfx('burst');
+  if (w.includes('PEW') || w.includes('BLAM') || w.includes('BANG')) return sfx('gunshot');
   if (w.startsWith('KO') || w.includes('KNOCK')) return sfx('ko');
   if (w.includes('SLAP') || w.includes('SMACK') || w.includes('WHAP')) return sfx('slap');
   if (w.includes('GULP') || w.includes('GLUG') || w.includes('CHUG') || w.includes('SIP')) return sfx('gulp');

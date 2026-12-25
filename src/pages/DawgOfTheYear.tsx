@@ -345,7 +345,7 @@ export default function DawgOfTheYear() {
   return (
     <div className="min-h-screen page-bg">
       <CompetitionTheme theme={competition.theme} />
-      {showing && <DawgShow result={result} title={title} slides={slides} people={people} look={settings.pictures ?? 'photos'} onLookChange={v => patch({ pictures: v })} highlights={settings.highlights !== false} highlightsAi={settings.highlightsAi} revealTrack={track ? { url: track.url, start: settings.musicStart ?? 0 } : null} onExit={() => setShowing(false)} />}
+      {showing && <DawgShow result={result} title={title} slides={slides} people={people} look={settings.pictures ?? 'both'} onLookChange={v => patch({ pictures: v })} highlights={settings.highlights !== false} highlightsAi={settings.highlightsAi} revealTrack={track ? { url: track.url, start: settings.musicStart ?? 0 } : null} onExit={() => setShowing(false)} />}
 
       <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
         <div className="flex items-center justify-between gap-4">
@@ -442,12 +442,12 @@ export default function DawgOfTheYear() {
           </ul>
           <div className="space-y-1.5">
             <span className="label">In the show, use</span>
-            <Select value={settings.pictures ?? 'photos'} onValueChange={v => patch({ pictures: v as DawgSettings['pictures'] })}>
+            <Select value={settings.pictures ?? 'both'} onValueChange={v => patch({ pictures: v as DawgSettings['pictures'] })}>
               <SelectTrigger className="w-full sm:w-96"><SelectValue /></SelectTrigger>
               <SelectContent>
+                <SelectItem value="both">Avatar holding their photo (default)</SelectItem>
                 <SelectItem value="photos">Photos (avatar for anyone without one)</SelectItem>
                 <SelectItem value="avatars">Avatars only</SelectItem>
-                <SelectItem value="both">Both: avatar posing with their photo</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">Press P during the show to switch.</p>

@@ -2,6 +2,7 @@
 import type { SceneDef } from '../sceneKit';
 import type { SceneId } from '../types';
 import { armWrestle } from './armwrestle';
+import { battle } from './battle';
 import { brawl } from './brawl';
 import { chug } from './chug';
 import { doubleKo } from './doubleko';
@@ -21,4 +22,5 @@ export const SCENES: Record<SceneId, SceneDef> = {
   trivia,
   teamwin: teamWin,
   doubleko: doubleKo,
+  battle,
 };

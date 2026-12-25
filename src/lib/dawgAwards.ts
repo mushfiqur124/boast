@@ -103,7 +103,7 @@ export const defaultAwards = (): Award[] =>
 
 export const awardsOf = (settings: DawgSettings): Award[] => settings.awards ?? defaultAwards();
 
-export const DEFAULT_PICKS = { first: 2, runner: 1 };
+export const DEFAULT_PICKS = { first: 10, runner: 5 };
 export function picksOf(settings: DawgSettings) {
   const p = settings.picks;
   const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -258,6 +258,15 @@ export function splitVotes(cell: string): string[] {
 
 export type Resolver = (raw: string) => string | null | typeof IGNORE;
 
+/**
+ * Real names on the voting form that differ from the app name. Key: the name as written
+ * (normalised); value: the app name it means. "Ashwin" is Bob, not Ash: without this the
+ * prefix rule below would hand Ashwin's votes to Ash.
+ */
+export const BUILTIN_NAME_ALIASES: Record<string, string> = {
+  ashwin: 'bob',
+};
+
 export function makeResolver(people: DawgPerson[], aliases: Record<string, string> = {}): Resolver {
   const byFull = new Map<string, string[]>();
   const byFirst = new Map<string, string[]>();
@@ -279,6 +288,11 @@ export function makeResolver(people: DawgPerson[], aliases: Record<string, strin
     const alias = aliases[n];
     if (alias === IGNORE) return IGNORE;
     if (alias && ids.has(alias)) return alias;
+    const builtin = BUILTIN_NAME_ALIASES[n];
+    if (builtin) {
+      const hit = byFull.get(builtin) ?? byFirst.get(builtin);
+      if (hit?.length === 1) return hit[0];
+    }
     const full = byFull.get(n) ?? byFull.get(n.replace(/ /g, ''));
     if (full?.length === 1) return full[0];
     const first = byFirst.get(firstToken(n));

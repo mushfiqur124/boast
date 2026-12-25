@@ -1,21 +1,19 @@
 // Individual standings for the Standings tab: the top 3 players on a podium, then everyone
-// else on request. Same numbers as the player site (src/lib/playerStats.ts): ranked by event
-// wins, then podiums, then the bonus points they earned for their team.
+// else on request. Ranked by performance points (src/lib/playerStats.ts): each individual
+// event pays 10 for 1st down to 0 for last, so steady all-rounders get credit, not only winners.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Crown } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
 import { Avatar } from '@/components/avatar/Avatar';
-import { computePlayerStats, type PlayerStats, type StatBoard } from '@/lib/playerStats';
+import { byPerformance, computePlayerStats, PERF_MAX, type PlayerStats, type StatBoard } from '@/lib/playerStats';
 import { fetchScoringRules } from '@/lib/teamScores';
 
 type Board = Omit<StatBoard, 'participants'> & { participants: (StatBoard['participants'][number] & { avatar: Json | null })[] };
 
-/** Wins, then podiums, then points, then matches won. */
-function rank(a: PlayerStats, b: PlayerStats) {
-  return b.wins - a.wins || b.podiums - a.podiums || b.points - a.points || b.matchWins - a.matchWins
-    || a.participant.name.localeCompare(b.participant.name);
-}
+const rank = byPerformance;
+const avgPlace = (s: PlayerStats) => (s.played ? s.placeSum / s.played : 0);
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 const PLACE_TONE = ['yellow', 'blue', 'red'] as const;
 
@@ -89,7 +87,7 @@ export default function TopPerformers({ competitionId }: { competitionId: string
     <section className="space-y-3" data-testid="top-performers">
       <div>
         <h2 className="section-title">Top performers</h2>
-        <p className="mt-1 text-sm font-semibold text-muted-foreground">Ranked by event wins, then podiums, then points earned.</p>
+        <p className="mt-1 text-sm font-semibold text-muted-foreground">Points per event by finishing place ({PERF_MAX} for 1st down to 0 for last), added up, so all-rounders count. Ties go to wins, then podiums. In match events only games vs the other team count; games between teammates settle bragging rights.</p>
       </div>
 
       {top.length === 0 ? (
@@ -120,10 +118,17 @@ export default function TopPerformers({ competitionId }: { competitionId: string
                     <p className="truncate text-sm font-semibold opacity-85">{teamName(s.participant.team_id)}</p>
                   </div>
                 </div>
+                {s.honors.length > 0 && (
+                  <ul className="flex w-full flex-wrap gap-1.5">
+                    {s.honors.map(h => (
+                      <li key={h} className="rounded-full bg-[hsl(var(--paper))] px-2.5 py-0.5 text-xs font-bold text-[hsl(var(--surface-ink))]">{h}</li>
+                    ))}
+                  </ul>
+                )}
                 <div className="grid w-full grid-cols-3 gap-2 text-left">
                   <Stat value={s.wins} label={s.wins === 1 ? 'win' : 'wins'} />
                   <Stat value={s.podiums} label={s.podiums === 1 ? 'podium' : 'podiums'} />
-                  <Stat value={s.points} label="pts" />
+                  <Stat value={fmt(s.perf)} label="pts" />
                 </div>
               </li>
             );
@@ -143,12 +148,16 @@ export default function TopPerformers({ competitionId }: { competitionId: string
                     <Avatar traits={avatarOf(s.participant.id)} name={s.participant.name} colorKey={s.participant.team_id} size="sm" decorative />
                     <div className="min-w-0 flex-1">
                       <h3 className="score-row-name !text-base">{s.participant.name}</h3>
-                      <p className="score-row-players !text-sm">{teamName(s.participant.team_id)}</p>
+                      <p className="score-row-players !text-sm">
+                        {teamName(s.participant.team_id)}
+                        {s.honors.length > 0 && <span className="font-bold"> · {s.honors.join(' · ')}</span>}
+                      </p>
                     </div>
                     <span className="chip hidden sm:inline-flex">{s.wins} {s.wins === 1 ? 'win' : 'wins'}</span>
                     <span className="chip hidden sm:inline-flex">{s.podiums} {s.podiums === 1 ? 'podium' : 'podiums'}</span>
+                    <span className="chip hidden md:inline-flex">avg {fmt(Math.round(avgPlace(s) * 10) / 10)} place</span>
                     <span className="score-row-score tabular !text-xl">
-                      {s.points}
+                      {fmt(s.perf)}
                       <span className="score-row-unit">pts</span>
                     </span>
                   </li>
@@ -170,7 +179,7 @@ export default function TopPerformers({ competitionId }: { competitionId: string
   );
 }
 
-function Stat({ value, label }: { value: number; label: string }) {
+function Stat({ value, label }: { value: number | string; label: string }) {
   return (
     <div>
       <span className="block text-2xl font-black leading-none tabular">{value}</span>

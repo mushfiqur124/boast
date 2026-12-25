@@ -3,7 +3,7 @@
 // Pure TypeScript with no imports: api/recap-caption.ts imports this file at runtime, so it
 // must not use path aliases, the DOM or React.
 
-export const SCENE_IDS = ['brawl', 'slap', 'armwrestle', 'chug', 'race', 'plank', 'trivia', 'teamwin', 'doubleko'] as const;
+export const SCENE_IDS = ['brawl', 'slap', 'armwrestle', 'chug', 'race', 'plank', 'trivia', 'teamwin', 'doubleko', 'battle'] as const;
 export type SceneId = (typeof SCENE_IDS)[number];
 
 export const isSceneId = (v: unknown): v is SceneId => typeof v === 'string' && (SCENE_IDS as readonly string[]).includes(v);
@@ -19,6 +19,7 @@ export const SCENE_BLURBS: Record<SceneId, string> = {
   trivia: "a game-show buzzer: the winner smashes the buzzer, the loser's head smokes and pops into question marks, winner moonwalks",
   teamwin: 'the winning team dogpiles and sprays drinks while the losing team sits in the rain to a sad trombone',
   doubleko: 'a tie: both sides knock each other out at the same time, double K.O.',
+  battle: 'the final battle: the champion team charges everyone else in an arena with bats, swords and frying pans; cartoon blood splats, teeth fly, every loser ends up in a puddle',
 };
 
 export interface CaptionFacts {

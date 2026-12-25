@@ -154,7 +154,7 @@
 }
 .cele-mvp-rank[data-first] { background: hsl(var(--k-crown)); }
 
-.cele-replay { display: flex; justify-content: center; }
+.cele-replay { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
 
 /* Big host screens: let the figures grow. */
 @media (min-width: 1024px) {

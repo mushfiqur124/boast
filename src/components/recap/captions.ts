@@ -5,6 +5,12 @@ import type { RecapScript } from './types';
 
 // {W} winner, {L} loser, {A} activity, {M} margin (or "easily").
 const LINES: Record<SceneId, string[]> = {
+  battle: [
+    '{W} brought swords. {L} brought pool noodles. KD saw this coming from space.',
+    'The arena is quiet now. {L} is in several puddles. {W} is unbothered.',
+    "{L} swung first and missed everything. {W} didn't miss once.",
+    'History will remember {W}. Medical records will remember {L}.',
+  ],
   brawl: [
     '{L} brought fists to a chair fight. KD has notes, and the notes say "lol".',
     '{W} turned {A} into a bar fight and {L} into furniture. Clean up on aisle {L}.',
