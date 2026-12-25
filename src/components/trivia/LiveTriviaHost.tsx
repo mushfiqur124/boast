@@ -16,7 +16,7 @@ import { CATEGORY_LABEL, type TriviaCategory } from '@/data/trivia';
 import {
   DEFAULT_SCORING_RULES, fetchScoringRules, saveActivityResults, tiePoints, winLossTeamScores, type ScoringRules,
 } from '@/lib/teamScores';
-import { QUESTION_BY_ID, loadUsed, markUsed, newGame, poolFor, sampleQuestions, shuffle } from './triviaState';
+import { QUESTION_BY_ID, loadUsed, markUsed, newGame, replacementFor, shuffle, type CategoryMix } from './triviaState';
 import {
   ANSWER_STYLES, applyAnswers, liveHostKey, measureClockOffset, msLeft, parseHostState, parseLeaderboard, parseQuestion,
   playUrl, rankOf, teamTotals, type AnswerRow, type HostState, type LiveQuestion, type PlayerRow, type SessionRow,
@@ -43,6 +43,8 @@ interface Participant {
 export interface LiveSetup {
   count: number;
   categories: TriviaCategory[];
+  /** Optional share per category; when set it decides the categories. */
+  mix?: CategoryMix;
   durationMs: number;
 }
 
@@ -149,7 +151,7 @@ const LiveTriviaHost = ({
           row = data;
         }
         if (!row && setup && teams.length === 2) {
-          const game = newGame([teams[0].id, teams[1].id], setup.categories, setup.count, loadUsed(competitionId));
+          const game = newGame([teams[0].id, teams[1].id], setup.categories, setup.count, loadUsed(competitionId), setup.mix);
           const host: HostState = { teamIds: game.teamIds, categories: game.categories, queue: game.queue, orders: game.orders, skipped: [], revealed: 0 };
           const { data, error } = await supabase
             .from('trivia_sessions')
@@ -335,7 +337,7 @@ const LiveTriviaHost = ({
         if (!session || !hs || session.status !== 'question') return;
         const i = session.question_index;
         const used = loadUsed(competitionId);
-        const [replacement] = sampleQuestions(poolFor(hs.categories as TriviaCategory[]), 1, used, new Set([...hs.queue, ...hs.skipped]));
+        const [replacement] = replacementFor(hs.queue[i], hs.categories as TriviaCategory[], used, new Set([...hs.queue, ...hs.skipped]));
         if (!replacement) {
           toast({ title: 'No more questions', description: 'Every question in these categories is already in this game.' });
           return;

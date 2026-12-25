@@ -58,6 +58,6 @@ export const batch1: TriviaQuestion[] = [
   { id: 'b1-050', category: 'weird-facts', question: "What is the dot over a lowercase \"i\" called?", choices: ["A tittle", "A kern", "A pip", "A glyph"], answer: 0 },
   { id: 'b1-051', category: 'sports', question: "In bowling, what is three strikes in a row called?", choices: ["Hat trick", "Triple", "Turkey", "Clean sweep"], answer: 2 },
   { id: 'b1-052', category: 'music', question: "Which artist released the album \"21\" in 2011?", choices: ["Adele", "Rihanna", "Katy Perry", "Lana Del Rey"], answer: 0 },
-  { id: 'b1-053', category: 'food-drink', question: "Which spice is the most expensive by weight?", choices: ["Vanilla", "Cardamom", "Cinnamon", "Saffron"], answer: 3 },
+  { id: 'b1-053', category: 'food-drink', question: "Which country grows most of the world's vanilla?", choices: ["Mexico", "Indonesia", "India", "Madagascar"], answer: 3 },
   { id: 'b1-054', category: 'weird-facts', question: "What is a group of flamingos called?", choices: ["A parade", "A flamboyance", "A blush", "A congress"], answer: 1 },
 ];

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Crown, Flag, Loader2, Mic, Play, RotateCcw, SkipForward, Smartphone, Undo2 } from 'lucide-react';
+import { Check, Crown, Flag, Loader2, Mic, Minus, Play, Plus, RotateCcw, SkipForward, Smartphone, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -14,8 +14,8 @@ import {
   DEFAULT_SCORING_RULES, fetchScoringRules, saveActivityResults, tiePoints, winLossTeamScores, type ScoringRules,
 } from '@/lib/teamScores';
 import {
-  award, displayQuestion, endEarly, loadGame, loadUsed, markUsed, newGame, poolFor, reveal, skip, storeGame, tally, undo,
-  type Award, type TriviaGameState,
+  allocateMix, award, displayQuestion, endEarly, loadGame, loadUsed, markUsed, mixCategories, newGame, poolFor, reveal, skip,
+  storeGame, tally, undo, type Award, type CategoryMix, type TriviaGameState,
 } from './triviaState';
 import { DiscardDialog, Kbd, Shell } from './TriviaShell';
 import LiveTriviaHost, { type LiveSetup } from './LiveTriviaHost';
@@ -34,6 +34,33 @@ const CATEGORY_COUNTS = allQuestions.reduce<Record<string, number>>((acc, q) => 
   acc[q.category] = (acc[q.category] || 0) + 1;
   return acc;
 }, {});
+
+const MIX_STEP = 5;
+const MIX_KEY = 'boast:trivia:mix';
+
+/** The last percentage mix this device used, so a host doesn't redo it every game. */
+function loadMix(): CategoryMix | null {
+  try {
+    const raw = localStorage.getItem(MIX_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const mix: CategoryMix = {};
+    for (const c of CATEGORIES) {
+      const v = (parsed as Record<string, unknown>)[c];
+      if (typeof v === 'number' && v > 0 && v <= 100) mix[c] = Math.round(v);
+    }
+    return mixCategories(mix).length ? mix : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An even split across the given categories, in whole percentages that add up to 100. */
+function evenMix(categories: TriviaCategory[]): CategoryMix {
+  const base = Math.floor(100 / categories.length);
+  let extra = 100 - base * categories.length;
+  return Object.fromEntries(categories.map(c => [c, base + (extra-- > 0 ? 1 : 0)]));
+}
 
 const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) => (
   <button
@@ -84,6 +111,9 @@ const TriviaGame = ({
   const [count, setCount] = useState(20);
   const [customCount, setCustomCount] = useState('');
   const [categories, setCategories] = useState<TriviaCategory[]>([]);
+  // Percentages per category, when the host sets a mix instead of picking categories.
+  const [mixOn, setMixOn] = useState(false);
+  const [mix, setMix] = useState<CategoryMix>({});
   const [mode, setMode] = useState<'live' | 'host'>('live');
   const [durationSec, setDurationSec] = useState<number>(20);
   // Live mode: resume this device's session if there is one, else start one with `liveSetup`.
@@ -111,7 +141,8 @@ const TriviaGame = ({
   const teamA = teams.find(t => t.id === game?.teamIds[0]) ?? teams[0];
   const teamB = teams.find(t => t.id === game?.teamIds[1]) ?? teams[1];
 
-  const pool = useMemo(() => poolFor(categories), [categories]);
+  const activeMix = mixOn && mixCategories(mix).length ? mix : undefined;
+  const pool = useMemo(() => poolFor(mixOn ? mixCategories(mix) : categories), [mixOn, mix, categories]);
   const freshCount = useMemo(() => {
     const used = loadUsed(competitionId);
     return pool.filter(q => !used.has(q.id)).length;
@@ -120,12 +151,19 @@ const TriviaGame = ({
 
   const start = () => {
     if (!teamA || !teamB || plannedCount < 1) return;
+    if (activeMix) {
+      try {
+        localStorage.setItem(MIX_KEY, JSON.stringify(activeMix));
+      } catch {
+        // Not critical: the mix just won't be remembered.
+      }
+    }
     if (mode === 'live') {
-      setLiveSetup({ count: plannedCount, categories, durationMs: durationSec * 1000 });
+      setLiveSetup({ count: plannedCount, categories, mix: activeMix, durationMs: durationSec * 1000 });
       setLive(true);
       return;
     }
-    setGame(newGame([teamA.id, teamB.id], categories, plannedCount, loadUsed(competitionId)));
+    setGame(newGame([teamA.id, teamB.id], categories, plannedCount, loadUsed(competitionId), activeMix));
   };
 
   const act = useCallback(
@@ -222,6 +260,16 @@ const TriviaGame = ({
   if (!game) {
     const toggleCategory = (c: TriviaCategory) =>
       setCategories(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]));
+    const shown = CATEGORIES.filter(c => CATEGORY_COUNTS[c]);
+    const openMix = () => {
+      // Start from the last mix, else an even split over the picked categories (or all of them).
+      setMix(loadMix() ?? evenMix(categories.length ? categories : shown));
+      setMixOn(true);
+    };
+    const nudge = (c: TriviaCategory, by: number) =>
+      setMix(m => ({ ...m, [c]: Math.max(0, Math.min(100, (m[c] ?? 0) + by)) }));
+    const mixTotal = shown.reduce((n, c) => n + (mix[c] ?? 0), 0);
+    const planned = mixOn ? allocateMix(plannedCount, mix, CATEGORY_COUNTS) : {};
     return (
       <Shell title={activity.name} onClose={onClose}>
         <div className="mx-auto w-full max-w-3xl flex-1 space-y-8 px-5 py-8 sm:py-12">
@@ -310,21 +358,84 @@ const TriviaGame = ({
           <section className="space-y-3">
             <div className="flex items-baseline justify-between gap-4">
               <h3 className="text-sm font-semibold tracking-tight">Categories</h3>
-              {categories.length > 0 && (
+              {!mixOn && categories.length > 0 && (
                 <button type="button" onClick={() => setCategories([])} className="text-xs font-medium text-primary hover:underline">
                   Use all
                 </button>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
-              <Chip active={categories.length === 0} onClick={() => setCategories([])}>All</Chip>
-              {CATEGORIES.filter(c => CATEGORY_COUNTS[c]).map(c => (
-                <Chip key={c} active={categories.includes(c)} onClick={() => toggleCategory(c)}>
-                  {CATEGORY_LABEL[c]}
-                  <span className="tabular font-mono text-[11px] opacity-60">{CATEGORY_COUNTS[c]}</span>
-                </Chip>
-              ))}
+              <Chip active={!mixOn} onClick={() => setMixOn(false)}>Pick categories</Chip>
+              <Chip active={mixOn} onClick={() => (mixOn ? undefined : openMix())}>Set percentages</Chip>
             </div>
+            {!mixOn ? (
+              <div className="flex flex-wrap gap-2">
+                <Chip active={categories.length === 0} onClick={() => setCategories([])}>All</Chip>
+                {shown.map(c => (
+                  <Chip key={c} active={categories.includes(c)} onClick={() => toggleCategory(c)}>
+                    {CATEGORY_LABEL[c]}
+                    <span className="tabular font-mono text-[11px] opacity-60">{CATEGORY_COUNTS[c]}</span>
+                  </Chip>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+                  {shown.map(c => {
+                    const pct = mix[c] ?? 0;
+                    const n = planned[c] ?? 0;
+                    return (
+                      <li key={c} className={cn('flex items-center gap-3 px-4 py-2', pct === 0 && 'text-muted-foreground')}>
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{CATEGORY_LABEL[c]}</span>
+                        <span className="tabular hidden w-24 text-right text-xs text-muted-foreground sm:block">
+                          {pct > 0 ? `${n} question${n === 1 ? '' : 's'}` : 'Off'}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={() => nudge(c, -MIX_STEP)}
+                          disabled={pct === 0}
+                          aria-label={`Less ${CATEGORY_LABEL[c]}`}
+                        >
+                          <Minus />
+                        </Button>
+                        <span className="tabular w-12 text-center font-mono text-sm font-semibold">{pct}%</span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={() => nudge(c, MIX_STEP)}
+                          disabled={pct >= 100}
+                          aria-label={`More ${CATEGORY_LABEL[c]}`}
+                        >
+                          <Plus />
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className={cn(mixTotal === 100 ? 'text-muted-foreground' : 'text-warning')}>
+                    {mixTotal === 0
+                      ? 'Give at least one category a share.'
+                      : mixTotal === 100
+                        ? 'Adds up to 100%.'
+                        : `Adds up to ${mixTotal}%, so each share is scaled to fit the game.`}
+                  </span>
+                  <span className="flex gap-3">
+                    <button type="button" onClick={() => setMix(evenMix(shown))} className="font-medium text-primary hover:underline">
+                      Even split
+                    </button>
+                    <button type="button" onClick={() => setMix({})} className="font-medium text-primary hover:underline">
+                      Clear
+                    </button>
+                  </span>
+                </div>
+              </div>
+            )}
           </section>
 
           <div className="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
